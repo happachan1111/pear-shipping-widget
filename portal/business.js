@@ -1,19 +1,70 @@
 'use strict';
 (()=>{
-const API='https://flat-disk-51b0.sasaki-8ef.workers.dev',TYPE='portal_business_info_v1',prefix='portal-business-v1:', $=id=>document.getElementById(id);
-const seeds=window.portalBusinessSeeds;
-let remote=[],items=[],selected=null,base='',busy=false,connected=false,dirty=false;const preview=['1','true'].includes(new URLSearchParams(location.search).get('preview'))||['1','true'].includes(new URLSearchParams(location.search).get('readonly'));
-const norm=s=>String(s??'').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,'');const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const API='https://flat-disk-51b0.sasaki-8ef.workers.dev',TYPE='portal_business_info_v1',PREFIX='portal-business-v1:';
+const $=id=>document.getElementById(id),params=new URLSearchParams(location.search);
+const eventKey=params.get('event')||'',eventLabels={mother:'母の日',father:'父の日',aged:'敬老の日',valentine:'バレンタイン',white:'ホワイトデー',pear:'梨・柿',crab:'カニ'};
+const actions=['キャンセル','変更','代品','その他の対応'],categories=['event','normal','common'];
+const categoryLabel={event:'イベント',normal:'通常',common:'共通'};
+const norm=s=>String(s??'').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,'');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const preview=['1','true'].includes(params.get('preview'))||['1','true'].includes(params.get('readonly'));
+let remote=[],items=[],selected=null,base='',busy=false,connected=false,dirty=false,activePartner='',activeAction='',activeCategory=eventKey?'event':'normal';
+function parse(r){
+ try{const m=JSON.parse(r.memo||'{}');if(m.version!==1)return null;
+ const title=String(m.title||''),legacyEvent=(title.split('｜')[0]||'').trim();
+ const category=categories.includes(m.category)?m.category:(m.kind==='other'?'normal':(r.partner==='共通'?'common':'event'));
+ const action=actions.includes(m.action)?m.action:(/キャンセル/.test(title)?'キャンセル':/変更/.test(title)?'変更':/代品|代替/.test(title)?'代品':'その他の対応');
+ const ev=String(m.event||legacyEvent||'');
+ return {id:String(r.id),partner:String(r.partner||''),category,event:ev,action,details:String(m.details||''),title,legacy:!m.category||!m.action,deleted:m.deleted===true,updated:r.updated_at,raw:r};
+ }catch{return null}
+}
+function seedItems(){return (window.portalBusinessSeeds||[]).map(s=>{const title=String(s.title||''),ev=(title.split('｜')[0]||'').trim();const category=s.kind==='other'?'normal':s.partner==='共通'?'common':'event';const action=/キャンセル/.test(title)?'キャンセル':/変更/.test(title)?'変更':/代品|代替/.test(title)?'代品':'その他の対応';return {...s,category,event:ev,action,legacy:true,updated:null,raw:null}})}
+function combine(){const parsed=remote.filter(r=>r.record_type===TYPE&&String(r.id).startsWith(PREFIX)).map(parse).filter(Boolean);const byId=new Map(parsed.map(x=>[x.id,x]));items=[...seedItems().map(s=>byId.get(s.id)||s),...parsed.filter(x=>!seedItems().some(s=>s.id===x.id))].filter(x=>!x.deleted)}
+function visibleItems(){return items.filter(x=>x.category===activeCategory||(activeCategory==='event'&&x.category==='common')||(activeCategory==='normal'&&x.category==='common'))}
+function partners(){const all=visibleItems();return [...new Set(all.map(x=>x.partner).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'))}
+function render(){
+ $('categoryTabs').innerHTML=categories.map(c=>'<button type="button" class="categoryButton '+(c===activeCategory?'selected':'')+'" data-category="'+c+'" aria-pressed="'+(c===activeCategory)+'">'+categoryLabel[c]+'</button>').join('');
+ const ps=partners();if(!ps.includes(activePartner))activePartner=ps[0]||'';
+ $('partnerButtons').innerHTML=ps.length?ps.map(p=>'<button type="button" class="choiceButton '+(p===activePartner?'selected':'')+'" data-partner="'+esc(p)+'" aria-pressed="'+(p===activePartner)+'">'+esc(p)+'</button>').join(''):'<p class="emptyInline">登録された取引先はありません。</p>';
+ const selected=visibleItems().filter(x=>x.partner===activePartner);
+ $('actionButtons').innerHTML=actions.map(a=>'<button type="button" class="actionButton '+(a===activeAction?'selected':'')+'" data-action="'+esc(a)+'" aria-pressed="'+(a===activeAction)+'">'+a+'</button>').join('');
+ const records=selected.filter(x=>x.action===activeAction);
+ const current=records[0];
+ $('detailTitle').textContent=activePartner+' ／ '+activeAction;
+ $('detailBody').textContent=current?.details||'未登録';
+ $('detailMeta').textContent=current?(categoryLabel[current.category]+'情報'+(current.legacy?'・既存情報':'')+(current.updated?' ・更新 '+String(current.updated).slice(0,10):'')):'この項目はまだ登録されていません。';
+ $('edit').disabled=!connected||preview||!current;
+ $('edit').textContent=current?'編集':'編集';
+ $('add').disabled=!connected||preview;
+ $('delete').disabled=!connected||preview||!current;
+ $('empty').hidden=ps.length>0;
+ $('status').textContent=preview?'プレビュー（編集できません）':connected?'共有情報を表示しています。':'';
+ $('uncategorized').innerHTML=items.filter(x=>x.legacy&&x.category==='event'&&!eventLabels[eventKey]&&!eventKey).length?'既存情報は内容を確認しながら分類してください。':'';
+}
 async function api(path,opt={}){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),20000);try{const r=await fetch(API+path,{credentials:'omit',cache:'no-store',...opt,headers:opt.body?{'Content-Type':'application/json'}:{},signal:ac.signal});if(!r.ok)throw Error('通信エラー '+r.status);return await r.json()}finally{clearTimeout(t)}}
-const fingerprint=r=>r?JSON.stringify([r.id,r.memo,r.updated_at]):'';
-function parse(r){try{const m=JSON.parse(r.memo||'{}');if(m.version!==1)return null;return {id:String(r.id),partner:String(r.partner||''),title:String(m.title||''),details:String(m.details||''),kind:m.kind==='other'?'other':'event',deleted:m.deleted===true,updated:r.updated_at,raw:r}}catch{return null}}
-function combine(){let parsed=remote.filter(r=>r.record_type===TYPE&&String(r.id).startsWith(prefix)).map(parse).filter(Boolean);const byId=new Map(parsed.map(x=>[x.id,x]));items=[...seeds.map(s=>byId.get(s.id)||s),...parsed.filter(x=>!seeds.some(s=>s.id===x.id))].filter(x=>!x.deleted)}
-function render(){const q=norm($('search').value),f=$('filter').value,visible=items.filter(x=>(f==='all'||x.kind===f)&&(!q||norm([x.partner,x.title,x.details,x.kind==='event'?'イベント':'通常'].join(' ')).includes(q)));$('list').innerHTML=visible.map(x=>`<details class="card" ${q&&norm(x.title)===q?'open':''}><summary><span class="cardHeading"><strong>${esc(x.partner)}</strong><span>${esc(x.title)}</span></span><span class="badge ${x.kind==='other'?'other':''}">${x.kind==='event'?'イベント':'通常'}</span><span class="cardArrow" aria-hidden="true">›</span></summary><div class="cardContent"><p class="body">${esc(x.details)}</p><footer><span>${x.updated?'更新 '+esc(String(x.updated).slice(0,10)):'移行した情報・要確認'}</span><button type="button" data-edit="${esc(x.id)}" ${!connected||preview?'disabled':''}>編集</button></footer></div></details>`).join('');$('empty').hidden=visible.length>0||!connected}
-async function load(){if(busy)return;busy=true;$('reload').disabled=true;$('add').disabled=true;$('status').textContent='共有情報を読み込み中…';$('status').className='';try{const d=await api('/orders/data');if(!Array.isArray(d.rows))throw Error('データを確認できません');remote=d.rows;combine();connected=true;$('status').textContent=preview?'プレビュー（編集できません）':'共有情報を表示しています。';render()}catch(e){connected=false;$('status').className='error';$('status').textContent='読み込めませんでした。通信状況を確認して更新してください。';render()}finally{busy=false;$('reload').disabled=false;$('add').disabled=!connected||preview}}
-function values(){return JSON.stringify(['partner','kind','title','details'].map(k=>$(k).value))}function edit(id){if(!connected||busy||preview)return;selected=id?items.find(x=>x.id===id):null;base=selected?.raw?fingerprint(selected.raw):'';$('form').reset();for(const k of ['partner','kind','title','details'])$(k).value=selected?.[k]||(k==='kind'?'event':'');$('dialogTitle').textContent=selected?'業務情報を編集':'業務情報を追加';$('delete').hidden=!selected;$('formStatus').textContent='';dirty=false;$('editor').showModal();$('partner').focus()}
+async function load(){if(busy)return;busy=true;$('reload').disabled=true;$('status').textContent='共有情報を読み込み中…';try{const d=await api('/orders/data');if(!Array.isArray(d.rows))throw Error('データを確認できません');remote=d.rows;combine();connected=true;render()}catch(e){connected=false;$('status').className='error';$('status').textContent='読み込めませんでした。通信状況を確認して更新してください。'}finally{busy=false;$('reload').disabled=false;$('add').disabled=!connected||preview;render()}}
+function fingerprint(r){return r?JSON.stringify([r.id,r.memo,r.updated_at]):''}
+function openEditor(item){if(!connected||busy||preview)return;selected=item||null;base=item?.raw?fingerprint(item.raw):'';$('form').reset();$('partner').value=item?.partner||activePartner||'';$('category').value=item?.category||(eventKey?'event':'normal');$('event').value=item?.event||(eventKey?(eventLabels[eventKey]||eventKey):'');$('action').value=item?.action||activeAction||'キャンセル';$('details').value=item?.details||'';$('eventField').hidden=$('category').value!=='event';$('dialogTitle').textContent=item?'業務情報を編集':'業務情報を追加';$('delete').hidden=!item;$('formStatus').textContent='';dirty=false;$('editor').showModal();$('partner').focus()}
 function close(){if(busy)return;if(dirty&&!confirm('未保存の内容があります。保存せずに閉じますか？'))return;dirty=false;$('editor').close()}
 function controls(on){busy=on;for(const e of $('form').querySelectorAll('input,textarea,select,button'))e.disabled=on}
-async function save(deleted=false){if(busy||preview)return;if(!deleted&&!$('form').reportValidity())return;if(deleted&&!confirm('この業務情報を削除しますか？'))return;const partner=$('partner').value.trim(),title=$('title').value.trim(),details=$('details').value.trim();if(!deleted&&(!partner||!title||!details)){$('formStatus').textContent='取引先・見出し・対応内容を入力してください。';return}controls(true);$('formStatus').textContent='保存中…';let attempted=false;try{const before=await api('/orders/data');if(!Array.isArray(before.rows))throw Error('共有情報を確認できません');let id=selected?.id||prefix+crypto.randomUUID();const existing=before.rows.find(r=>String(r.id)===id);if(fingerprint(existing)!==base)throw Error('別の人が更新したため保存できません。入力内容を控えてから更新してください。');const memo=JSON.stringify({version:1,title,details,kind:$('kind').value,deleted});const body={id,date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date()),partner,record_type:TYPE,order_count:0,ship_count:0,sheet_url:'',memo,comments:[]};attempted=true;await api('/orders/rows'+(existing?'/'+encodeURIComponent(id):''),{method:existing?'PUT':'POST',body:JSON.stringify(body)});const after=await api('/orders/data');const saved=Array.isArray(after.rows)&&after.rows.find(r=>String(r.id)===id);if(!saved||saved.memo!==memo||saved.partner!==partner)throw Error('保存結果を確認できません');remote=after.rows;combine();dirty=false;$('editor').close();render();$('status').textContent=deleted?'削除しました。':'保存しました。'}catch(e){$('formStatus').textContent=attempted?'保存結果を確認できません。入力を控えて閉じ、更新して確認してください。':(e.message||'保存できませんでした。');if(attempted)$('save').dataset.uncertain='1'}finally{controls(false);if($('save').dataset.uncertain==='1'){$('save').disabled=true;$('delete').disabled=true}}}
-$('reload').onclick=load;$('search').oninput=render;$('filter').onchange=render;$('add').onclick=()=>{delete $('save').dataset.uncertain;edit()};$('list').onclick=e=>{const b=e.target.closest('[data-edit]');if(b){delete $('save').dataset.uncertain;edit(b.dataset.edit)}};$('form').addEventListener('input',()=>{dirty=values()!==initial});$('form').addEventListener('change',()=>{dirty=values()!==initial});let initial='';$('editor').addEventListener('toggle',()=>{});$('form').onsubmit=e=>{e.preventDefault();save()};$('delete').onclick=()=>save(true);$('cancel').onclick=close;$('close').onclick=close;$('editor').addEventListener('cancel',e=>{e.preventDefault();close()});const openEdit=edit;edit=function(id){openEdit(id);if($('editor').open){initial=values();dirty=false}};window.portalHasUnsavedChanges=()=>dirty||busy&&$('editor').open;window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='portal-search-selection')return;const x=e.data.selection||{};$('search').value=String(x.query||'');$('filter').value='all';render()});
+async function save(deleted=false){if(busy||preview)return;if(!deleted&&!$('form').reportValidity())return;if(deleted&&!confirm('この業務情報を削除しますか？'))return;const partner=$('partner').value.trim(),category=$('category').value,event=$('event').value.trim(),action=$('action').value,details=$('details').value.trim();if(!deleted&&(!partner||!details||(category==='event'&&!event))){$('formStatus').textContent='取引先・区分・対応内容を入力してください。';return}
+controls(true);$('formStatus').textContent='保存中…';let attempted=false;
+try{const before=await api('/orders/data');if(!Array.isArray(before.rows))throw Error('共有情報を確認できません');
+const id=selected?.id||PREFIX+crypto.randomUUID();const existing=before.rows.find(r=>String(r.id)===id);
+if(fingerprint(existing)!==base)throw Error('別の人が更新したため保存できません。入力内容を控えてから更新してください。');
+const memo=JSON.stringify({version:1,category,event:category==='event'?event:'',action,details,deleted});
+const body={id,date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date()),partner,record_type:TYPE,order_count:0,ship_count:0,sheet_url:'',memo,comments:[]};
+attempted=true;await api('/orders/rows'+(existing?'/'+encodeURIComponent(id):''),{method:existing?'PUT':'POST',body:JSON.stringify(body)});
+const after=await api('/orders/data'),saved=Array.isArray(after.rows)&&after.rows.find(r=>String(r.id)===id);if(!saved||saved.memo!==memo||saved.partner!==partner)throw Error('保存結果を確認できません');
+remote=after.rows;combine();activePartner=partner;activeCategory=category==='common'?(eventKey?'event':'normal'):category;activeAction=action;dirty=false;$('editor').close();render();$('status').textContent=deleted?'削除しました。':'保存しました。';
+}catch(e){$('formStatus').textContent=attempted?'保存結果を確認できません。入力内容を控えて更新してください。':(e.message||'保存できませんでした。')}finally{controls(false)}}
+$('categoryTabs').onclick=e=>{const b=e.target.closest('[data-category]');if(!b)return;activeCategory=b.dataset.category;activePartner='';activeAction='';render()};
+$('partnerButtons').onclick=e=>{const b=e.target.closest('[data-partner]');if(!b)return;activePartner=b.dataset.partner;activeAction='';render()};
+$('actionButtons').onclick=e=>{const b=e.target.closest('[data-action]');if(!b)return;activeAction=b.dataset.action;render()};
+$('reload').onclick=load;$('add').onclick=()=>openEditor(null);$('edit').onclick=()=>{const x=visibleItems().find(x=>x.partner===activePartner&&x.action===activeAction);if(x)openEditor(x)};$('delete').onclick=()=>save(true);
+$('category').onchange=()=>{$('eventField').hidden=$('category').value!=='event';if($('category').value==='event'&&!$('event').value&&eventKey)$('event').value=eventLabels[eventKey]||eventKey};
+$('form').addEventListener('input',()=>dirty=true);$('form').addEventListener('change',()=>dirty=true);$('form').onsubmit=e=>{e.preventDefault();save()};$('cancel').onclick=close;$('close').onclick=close;$('editor').addEventListener('cancel',e=>{e.preventDefault();close()});
+window.portalHasUnsavedChanges=()=>dirty||busy&&$('editor').open;window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+if(eventKey){activeCategory='event';$('contextNote').textContent=(eventLabels[eventKey]||eventKey)+'の画面から開いています。共通情報も表示します。'}
 window.parent.postMessage({type:'portal-tool-ready'},location.origin);load();
 })();
