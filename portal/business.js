@@ -51,8 +51,8 @@ function controls(on){busy=on;for(const e of $('form').querySelectorAll('input,t
 async function save(deleted=false){if(busy||preview)return;if(!deleted&&!$('form').reportValidity())return;if(deleted&&!confirm('この業務情報を削除しますか？'))return;const partner=$('partner').value.trim(),category=$('category').value,event=$('event').value.trim(),action=$('action').value,details=$('details').value.trim();if(!deleted&&(!partner||!details||(category==='event'&&!event))){$('formStatus').textContent='取引先・区分・対応内容を入力してください。';return}
 controls(true);$('formStatus').textContent='保存中…';let attempted=false;
 try{const before=await api('/orders/data');if(!Array.isArray(before.rows))throw Error('共有情報を確認できません');
-const id=selected?.id||PREFIX+crypto.randomUUID();const existing=before.rows.find(r=>String(r.id)===id);
-if(fingerprint(existing)!==base)throw Error('別の人が更新したため保存できません。入力内容を控えてから更新してください。');
+const duplicate=!selected?items.find(x=>norm(x.partner)===norm(partner)&&x.category===category&&norm(x.event)===(category==='event'?norm(event):'')&&x.action===action):null;const target=selected||duplicate;const id=target?.id||PREFIX+crypto.randomUUID();const existing=before.rows.find(r=>String(r.id)===id);const expected=target?.raw?fingerprint(target.raw):'';
+if(fingerprint(existing)!==expected)throw Error('別の人が更新したため保存できません。入力内容を控えてから更新してください。');
 const memo=JSON.stringify({version:1,category,event:category==='event'?event:'',action,details,deleted});
 const body={id,date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date()),partner,record_type:TYPE,order_count:0,ship_count:0,sheet_url:'',memo,comments:[]};
 attempted=true;await api('/orders/rows'+(existing?'/'+encodeURIComponent(id):''),{method:existing?'PUT':'POST',body:JSON.stringify(body)});
