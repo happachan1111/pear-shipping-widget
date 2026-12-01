@@ -3,7 +3,7 @@
 const API='https://flat-disk-51b0.sasaki-8ef.workers.dev',TYPE='portal_business_info_v1',PREFIX='portal-business-v1:';
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search);
 const eventKey=params.get('event')||'',eventLabels={mother:'母の日',father:'父の日',aged:'敬老の日',valentine:'バレンタイン',white:'ホワイトデー',pear:'梨・柿',crab:'カニ'};
-const actions=['キャンセル','変更','代品','その他の対応'],categories=['event','normal','common'];
+const actions=['キャンセル','変更','代品','その他の対応'],categories=['event','normal','common'],methods=['FAX','電話','MAIL','その他'];
 const categoryLabel={event:'イベント',normal:'通常',common:'共通'};
 const norm=s=>String(s??'').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,'');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,10 +15,10 @@ function parse(r){
  const category=categories.includes(m.category)?m.category:(m.kind==='other'?'normal':(r.partner==='共通'?'common':'event'));
  const action=actions.includes(m.action)?m.action:(/キャンセル/.test(title)?'キャンセル':/変更/.test(title)?'変更':/代品|代替/.test(title)?'代品':'その他の対応');
  const ev=String(m.event||legacyEvent||'');
- return {id:String(r.id),partner:String(r.partner||''),category,event:ev,action,details:String(m.details||''),title,legacy:!m.category||!m.action,deleted:m.deleted===true,updated:r.updated_at,raw:r};
+ return {id:String(r.id),partner:String(r.partner||''),category,event:ev,action,methods:Array.isArray(m.methods)?m.methods:(Array.isArray(m.contactMethods)?m.contactMethods:[]),details:String(m.details||''),title,legacy:!m.category||!m.action,deleted:m.deleted===true,updated:r.updated_at,raw:r};
  }catch{return null}
 }
-function seedItems(){return (window.portalBusinessSeeds||[]).map(s=>{const title=String(s.title||''),ev=(title.split('｜')[0]||'').trim();const category=s.kind==='other'?'normal':s.partner==='共通'?'common':'event';const action=/キャンセル/.test(title)?'キャンセル':/変更/.test(title)?'変更':/代品|代替/.test(title)?'代品':'その他の対応';return {...s,category,event:ev,action,legacy:true,updated:null,raw:null}})}
+function seedItems(){return (window.portalBusinessSeeds||[]).map(s=>{const title=String(s.title||''),ev=(title.split('｜')[0]||'').trim();const category=s.kind==='other'?'normal':s.partner==='共通'?'common':'event';const action=/キャンセル/.test(title)?'キャンセル':/変更/.test(title)?'変更':/代品|代替/.test(title)?'代品':'その他の対応';return {...s,category,event:ev,action,methods:[],legacy:true,updated:null,raw:null}})}
 function combine(){const parsed=remote.filter(r=>r.record_type===TYPE&&String(r.id).startsWith(PREFIX)).map(parse).filter(Boolean);const byId=new Map(parsed.map(x=>[x.id,x]));items=[...seedItems().map(s=>byId.get(s.id)||s),...parsed.filter(x=>!seedItems().some(s=>s.id===x.id))].filter(x=>!x.deleted)}
 function visibleItems(){return items.filter(x=>(x.category===activeCategory||(activeCategory==='event'&&x.category==='common')||(activeCategory==='normal'&&x.category==='common'))&&(!(activeCategory==='event'&&eventKey&&x.category==='event')||eventMatches(x.event)))}
 function eventMatches(value){const aliases={mother:['母の日'],father:['父の日'],aged:['敬老の日'],valentine:['バレンタイン','バレホワ'],white:['ホワイトデー','バレホワ'],pear:['梨','柿'],crab:['カニ']};return (aliases[eventKey]||[eventLabels[eventKey]||eventKey]).some(v=>String(value||'').includes(v))}
@@ -32,7 +32,7 @@ function render(){
  const records=selected.filter(x=>x.action===activeAction);
  const current=records[0];
  $('detailTitle').textContent=activePartner+' ／ '+activeAction;
- $('detailBody').textContent=current?.details||'未登録';
+ $('detailBody').innerHTML=current?((current.methods?.length?'<div class="methodTags">'+current.methods.map(m=>'<span class="methodTag">'+esc(m)+'</span>').join('')+'</div>':'')+'<div class="detailText">'+esc(current.details||'未登録')+'</div>'):'未登録';
  $('detailMeta').textContent=current?(categoryLabel[current.category]+'情報'+(current.legacy?'・既存情報':'')+(current.updated?' ・更新 '+String(current.updated).slice(0,10):'')):'この項目はまだ登録されていません。';
  $('edit').disabled=!connected||preview||!current;
  $('edit').textContent=current?'編集':'編集';
@@ -45,15 +45,15 @@ function render(){
 async function api(path,opt={}){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),20000);try{const r=await fetch(API+path,{credentials:'omit',cache:'no-store',...opt,headers:opt.body?{'Content-Type':'application/json'}:{},signal:ac.signal});if(!r.ok)throw Error('通信エラー '+r.status);return await r.json()}finally{clearTimeout(t)}}
 async function load(){if(busy)return;busy=true;$('reload').disabled=true;$('status').textContent='共有情報を読み込み中…';try{const d=await api('/orders/data');if(!Array.isArray(d.rows))throw Error('データを確認できません');remote=d.rows;combine();connected=true;render()}catch(e){connected=false;$('status').className='error';$('status').textContent='読み込めませんでした。通信状況を確認して更新してください。'}finally{busy=false;$('reload').disabled=false;$('add').disabled=!connected||preview;render()}}
 function fingerprint(r){return r?JSON.stringify([r.id,r.memo,r.updated_at]):''}
-function openEditor(item){if(!connected||busy||preview)return;selected=item||null;base=item?.raw?fingerprint(item.raw):'';$('form').reset();$('partner').value=item?.partner||activePartner||'';$('category').value=item?.category||(eventKey?'event':'normal');$('event').value=item?.event||(eventKey?(eventLabels[eventKey]||eventKey):'');$('action').value=item?.action||activeAction||'キャンセル';$('details').value=item?.details||'';$('eventField').hidden=$('category').value!=='event';$('dialogTitle').textContent=item?'業務情報を編集':'業務情報を追加';$('delete').hidden=!item;$('formStatus').textContent='';dirty=false;$('editor').showModal();$('partner').focus()}
+function openEditor(item){if(!connected||busy||preview)return;selected=item||null;base=item?.raw?fingerprint(item.raw):'';$('form').reset();$('partner').value=item?.partner||activePartner||'';$('category').value=item?.category||(eventKey?'event':'normal');$('event').value=eventOption(item?.event)||(eventKey?(eventLabels[eventKey]||eventKey):'');$('action').value=item?.action||activeAction||'キャンセル';$('details').value=item?.details||'';document.querySelectorAll('input[name="method"]').forEach(c=>c.checked=(item?.methods||[]).includes(c.value));$('eventField').hidden=$('category').value!=='event';$('dialogTitle').textContent=item?'業務情報を編集':'業務情報を追加';$('delete').hidden=!item;$('formStatus').textContent='';dirty=false;$('editor').showModal();$('partner').focus()}
 function close(){if(busy)return;if(dirty&&!confirm('未保存の内容があります。保存せずに閉じますか？'))return;dirty=false;$('editor').close()}
 function controls(on){busy=on;for(const e of $('form').querySelectorAll('input,textarea,select,button'))e.disabled=on}
-async function save(deleted=false){if(busy||preview)return;if(!deleted&&!$('form').reportValidity())return;if(deleted&&!confirm('この業務情報を削除しますか？'))return;const partner=$('partner').value.trim(),category=$('category').value,event=$('event').value.trim(),action=$('action').value,details=$('details').value.trim();if(!deleted&&(!partner||!details||(category==='event'&&!event))){$('formStatus').textContent='取引先・区分・対応内容を入力してください。';return}
+async function save(deleted=false){if(busy||preview)return;if(!deleted&&!$('form').reportValidity())return;if(deleted&&!confirm('この業務情報を削除しますか？'))return;const partner=$('partner').value.trim(),category=$('category').value,event=$('event').value,action=$('action').value,methods=[...document.querySelectorAll('input[name="method"]:checked')].map(c=>c.value),details=$('details').value.trim();if(!deleted&&(!partner||!details||(category==='event'&&!event))){$('formStatus').textContent='取引先・区分・対応内容を入力してください。';return}
 controls(true);$('formStatus').textContent='保存中…';let attempted=false;
 try{const before=await api('/orders/data');if(!Array.isArray(before.rows))throw Error('共有情報を確認できません');
 const duplicate=!selected?items.find(x=>norm(x.partner)===norm(partner)&&x.category===category&&norm(x.event)===(category==='event'?norm(event):'')&&x.action===action):null;const target=selected||duplicate;const id=target?.id||PREFIX+crypto.randomUUID();const existing=before.rows.find(r=>String(r.id)===id);const expected=target?.raw?fingerprint(target.raw):'';
 if(fingerprint(existing)!==expected)throw Error('別の人が更新したため保存できません。入力内容を控えてから更新してください。');
-const memo=JSON.stringify({version:1,category,event:category==='event'?event:'',action,details,deleted});
+const memo=JSON.stringify({version:1,category,event:category==='event'?event:'',action,methods,details,deleted});
 const body={id,date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date()),partner,record_type:TYPE,order_count:0,ship_count:0,sheet_url:'',memo,comments:[]};
 attempted=true;await api('/orders/rows'+(existing?'/'+encodeURIComponent(id):''),{method:existing?'PUT':'POST',body:JSON.stringify(body)});
 const after=await api('/orders/data'),saved=Array.isArray(after.rows)&&after.rows.find(r=>String(r.id)===id);if(!saved||saved.memo!==memo||saved.partner!==partner)throw Error('保存結果を確認できません');
@@ -62,8 +62,9 @@ remote=after.rows;combine();activePartner=partner;activeCategory=category==='com
 $('categoryTabs').onclick=e=>{const b=e.target.closest('[data-category]');if(!b)return;activeCategory=b.dataset.category;activePartner='';activeAction='';render()};
 $('partnerButtons').onclick=e=>{const b=e.target.closest('[data-partner]');if(!b)return;activePartner=b.dataset.partner;activeAction='';render()};
 $('actionButtons').onclick=e=>{const b=e.target.closest('[data-action]');if(!b)return;activeAction=b.dataset.action;render()};
-$('reload').onclick=load;$('add').onclick=()=>openEditor(null);$('edit').onclick=()=>openEditor(null);$('detailBody').onclick=e=>{const b=e.target.closest('[data-record-edit]');if(b){const x=items.find(x=>x.id===b.dataset.recordEdit);if(x)openEditor(x)}};$('delete').onclick=()=>save(true);
+$('reload').onclick=load;$('add').onclick=()=>openEditor(null);$('edit').onclick=()=>{const current=visibleItems().find(x=>x.partner===activePartner&&x.action===activeAction);if(current)openEditor(current);};$('detailBody').onclick=e=>{const b=e.target.closest('[data-record-edit]');if(b){const x=items.find(x=>x.id===b.dataset.recordEdit);if(x)openEditor(x)}};$('delete').onclick=()=>save(true);
 $('category').onchange=()=>{$('eventField').hidden=$('category').value!=='event';if($('category').value==='event'&&!$('event').value&&eventKey)$('event').value=eventLabels[eventKey]||eventKey};
+function eventOption(value){const aliases={'母の日':'母の日','父の日':'父の日','敬老の日':'敬老の日','バレンタイン':'バレンタイン','バレホワ':'バレンタイン','ホワイトデー':'ホワイトデー','梨':'梨・柿','柿':'梨・柿','梨・柿':'梨・柿','カニ':'カニ'};return aliases[String(value||'')]||''}
 $('form').addEventListener('input',()=>dirty=true);$('form').addEventListener('change',()=>dirty=true);$('form').onsubmit=e=>{e.preventDefault();save()};$('cancel').onclick=close;$('close').onclick=close;$('editor').addEventListener('cancel',e=>{e.preventDefault();close()});
 window.portalHasUnsavedChanges=()=>dirty||busy&&$('editor').open;window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 if(eventKey){activeCategory='event';$('contextNote').textContent=(eventLabels[eventKey]||eventKey)+'の画面から開いています。共通情報も表示します。'}
