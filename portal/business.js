@@ -8,7 +8,7 @@ const categoryLabel={event:'イベント',normal:'通常',common:'共通'};
 const norm=s=>String(s??'').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,'');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const preview=['1','true'].includes(params.get('preview'))||['1','true'].includes(params.get('readonly'));
-let remote=[],items=[],selected=null,base='',busy=false,connected=false,dirty=false,activePartner='',activeAction='',activeCategory=eventKey?'event':'normal';
+let remote=[],items=[],selected=null,base='',busy=false,connected=false,dirty=false,activePartner='',activeAction='',activeCategory=eventKey?'event':'normal',activeEventName=eventLabels[eventKey]||'';
 function parse(r){
  try{const m=JSON.parse(r.memo||'{}');if(m.version!==1)return null;
  const title=String(m.title||''),legacyEvent=(title.split('｜')[0]||'').trim();
@@ -26,6 +26,7 @@ function eventPartnerOptions(eventName){const key=Object.keys(eventLabels).find(
 function updatePartnerControl(preferred=''){const eventMode=$('category').value==='event';$('partnerTextField').hidden=eventMode;$('partnerSelectField').hidden=!eventMode;$('partner').required=!eventMode;$('partnerSelect').required=eventMode;if(eventMode){const name=$('event').value,options=eventPartnerOptions(name);if(preferred&&!options.includes(preferred))options.unshift(preferred);$('partnerSelect').innerHTML='<option value="">'+(options.length?'取引先を選択してください':'このイベントの取引先は未登録です')+'</option>'+options.map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('');$('partnerSelect').disabled=options.length===0;$('partnerSelect').value=preferred||''} }
 function partners(){const all=visibleItems();return [...new Set(all.map(x=>x.partner).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'))}
 function render(){
+ $('eventFilterField').hidden=activeCategory!=='event';$('viewEventFilter').value=activeEventName;
  $('categoryTabs').innerHTML=categories.map(c=>'<button type="button" class="categoryButton '+(c===activeCategory?'selected':'')+'" data-category="'+c+'" aria-pressed="'+(c===activeCategory)+'">'+categoryLabel[c]+'</button>').join('');
  const ps=partners();if(!ps.includes(activePartner))activePartner=ps[0]||'';
  $('partnerButtons').innerHTML=ps.length?ps.map(p=>'<button type="button" class="choiceButton '+(p===activePartner?'selected':'')+'" data-partner="'+esc(p)+'" aria-pressed="'+(p===activePartner)+'">'+esc(p)+'</button>').join(''):'<p class="emptyInline">登録された取引先はありません。</p>';
@@ -61,7 +62,7 @@ attempted=true;await api('/orders/rows'+(existing?'/'+encodeURIComponent(id):'')
 const after=await api('/orders/data'),saved=Array.isArray(after.rows)&&after.rows.find(r=>String(r.id)===id);if(!saved||saved.memo!==memo||saved.partner!==partner)throw Error('保存結果を確認できません');
 remote=after.rows;combine();activePartner=partner;activeCategory=category==='common'?(eventKey?'event':'normal'):category;activeAction=action;dirty=false;$('editor').close();render();$('status').textContent=deleted?'削除しました。':'保存しました。';
 }catch(e){$('formStatus').textContent=attempted?'保存結果を確認できません。入力内容を控えて更新してください。':(e.message||'保存できませんでした。')}finally{controls(false)}}
-$('categoryTabs').onclick=e=>{const b=e.target.closest('[data-category]');if(!b)return;activeCategory=b.dataset.category;activePartner='';activeAction='';render()};
+$('categoryTabs').onclick=e=>{const b=e.target.closest('[data-category]');if(!b)return;activeCategory=b.dataset.category;activePartner='';activeAction='';render()};$('viewEventFilter').onchange=()=>{activeEventName=$('viewEventFilter').value;activePartner='';activeAction='';render()};
 $('partnerButtons').onclick=e=>{const b=e.target.closest('[data-partner]');if(!b)return;activePartner=b.dataset.partner;activeAction='';render()};
 $('actionButtons').onclick=e=>{const b=e.target.closest('[data-action]');if(!b)return;activeAction=b.dataset.action;render()};
 $('reload').onclick=load;$('add').onclick=()=>openEditor(null);$('edit').onclick=()=>{const current=visibleItems().find(x=>x.partner===activePartner&&x.action===activeAction);if(current)openEditor(current);};$('detailBody').onclick=e=>{const b=e.target.closest('[data-record-edit]');if(b){const x=items.find(x=>x.id===b.dataset.recordEdit);if(x)openEditor(x)}};$('delete').onclick=()=>save(true);
