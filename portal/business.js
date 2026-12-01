@@ -20,7 +20,8 @@ function parse(r){
 }
 function seedItems(){return (window.portalBusinessSeeds||[]).map(s=>{const title=String(s.title||''),ev=(title.split('｜')[0]||'').trim();const category=s.kind==='other'?'normal':s.partner==='共通'?'common':'event';const action=/キャンセル/.test(title)?'キャンセル':/変更/.test(title)?'変更':/代品|代替/.test(title)?'代品':'その他の対応';return {...s,category,event:ev,action,legacy:true,updated:null,raw:null}})}
 function combine(){const parsed=remote.filter(r=>r.record_type===TYPE&&String(r.id).startsWith(PREFIX)).map(parse).filter(Boolean);const byId=new Map(parsed.map(x=>[x.id,x]));items=[...seedItems().map(s=>byId.get(s.id)||s),...parsed.filter(x=>!seedItems().some(s=>s.id===x.id))].filter(x=>!x.deleted)}
-function visibleItems(){return items.filter(x=>x.category===activeCategory||(activeCategory==='event'&&x.category==='common')||(activeCategory==='normal'&&x.category==='common'))}
+function visibleItems(){return items.filter(x=>(x.category===activeCategory||(activeCategory==='event'&&x.category==='common')||(activeCategory==='normal'&&x.category==='common'))&&(!(activeCategory==='event'&&eventKey&&x.category==='event')||eventMatches(x.event)))}
+function eventMatches(value){const aliases={mother:['母の日'],father:['父の日'],aged:['敬老の日'],valentine:['バレンタイン','バレホワ'],white:['ホワイトデー','バレホワ'],pear:['梨','柿'],crab:['カニ']};return (aliases[eventKey]||[eventLabels[eventKey]||eventKey]).some(v=>String(value||'').includes(v))}
 function partners(){const all=visibleItems();return [...new Set(all.map(x=>x.partner).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'))}
 function render(){
  $('categoryTabs').innerHTML=categories.map(c=>'<button type="button" class="categoryButton '+(c===activeCategory?'selected':'')+'" data-category="'+c+'" aria-pressed="'+(c===activeCategory)+'">'+categoryLabel[c]+'</button>').join('');
@@ -61,7 +62,7 @@ remote=after.rows;combine();activePartner=partner;activeCategory=category==='com
 $('categoryTabs').onclick=e=>{const b=e.target.closest('[data-category]');if(!b)return;activeCategory=b.dataset.category;activePartner='';activeAction='';render()};
 $('partnerButtons').onclick=e=>{const b=e.target.closest('[data-partner]');if(!b)return;activePartner=b.dataset.partner;activeAction='';render()};
 $('actionButtons').onclick=e=>{const b=e.target.closest('[data-action]');if(!b)return;activeAction=b.dataset.action;render()};
-$('reload').onclick=load;$('add').onclick=()=>openEditor(null);$('edit').onclick=()=>{const x=visibleItems().find(x=>x.partner===activePartner&&x.action===activeAction);if(x)openEditor(x)};$('delete').onclick=()=>save(true);
+$('reload').onclick=load;$('add').onclick=()=>openEditor(null);$('edit').onclick=()=>openEditor(null);$('detailBody').onclick=e=>{const b=e.target.closest('[data-record-edit]');if(b){const x=items.find(x=>x.id===b.dataset.recordEdit);if(x)openEditor(x)}};$('delete').onclick=()=>save(true);
 $('category').onchange=()=>{$('eventField').hidden=$('category').value!=='event';if($('category').value==='event'&&!$('event').value&&eventKey)$('event').value=eventLabels[eventKey]||eventKey};
 $('form').addEventListener('input',()=>dirty=true);$('form').addEventListener('change',()=>dirty=true);$('form').onsubmit=e=>{e.preventDefault();save()};$('cancel').onclick=close;$('close').onclick=close;$('editor').addEventListener('cancel',e=>{e.preventDefault();close()});
 window.portalHasUnsavedChanges=()=>dirty||busy&&$('editor').open;window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
