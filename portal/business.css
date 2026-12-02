@@ -5,3 +5,5 @@
 @media(max-width:650px){.floatingAdd{right:14px!important;left:auto!important;bottom:14px!important;top:auto!important;min-height:46px;min-width:140px}}
 
 .eventFilterField{margin:12px 0 18px}.eventFilterField .categoryTabs{display:flex;flex-wrap:wrap;gap:8px}.eventFilterField .categoryButton{white-space:nowrap}
+
+/* v10: response-method tags only; legacy multi-select flow field removed */
