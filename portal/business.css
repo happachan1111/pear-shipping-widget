@@ -10,3 +10,8 @@
 
 /* Searchable supplier picker */
 .partnerSearch{position:relative}.partnerResults{position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:0;max-height:240px;overflow:auto;background:#fff;border:1px solid #cbd5de;border-radius:8px;box-shadow:0 5px 16px #18334a22;padding:5px}.partnerResult{display:block;width:100%;min-height:38px;text-align:left;border:0;border-radius:5px;padding:8px 10px;color:#253241;background:#fff}.partnerResult:hover,.partnerResult:focus{background:#e8f2fb}.partnerNoResult{font-size:13px;color:#687988;margin:8px;padding:5px}
+
+/* Center the business-info heading and category tabs for visual balance */
+.viewerHeading{justify-content:center;text-align:center}
+.categoryTabs{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}
+.categoryTabs .categoryButton{min-width:140px}
