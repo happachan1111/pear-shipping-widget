@@ -4,7 +4,7 @@
 .methodField{border:0;padding:0;margin:0;min-width:0}.methodField legend{font-weight:650;font-size:14px;margin-bottom:7px}.methodChoices{display:flex;flex-wrap:wrap;gap:8px}.methodChoices label{display:inline-flex;align-items:center;gap:7px;border:1px solid #cbd5de;border-radius:999px;padding:8px 13px;background:#f8fafb;font-weight:600;cursor:pointer}.methodChoices input{width:auto;margin:0;accent-color:#2672ae}.methodTags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.methodTag{display:inline-block;border-radius:999px;padding:4px 10px;background:#e8f2fb;color:#24577a;font-size:12px;font-weight:700}.detailText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;min-height:45px}
 @media(max-width:650px){.floatingAdd{right:14px!important;left:auto!important;bottom:14px!important;top:auto!important;min-height:46px;min-width:140px}}
 
-.eventFilterField{margin:12px 0 18px}.eventFilterField .categoryTabs{display:flex;flex-wrap:wrap;gap:8px}.eventFilterField .categoryButton{white-space:nowrap}
+.eventFilterField{margin:12px 0 18px}.eventFilterField .categoryTabs{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}.eventFilterField .categoryButton{white-space:nowrap}
 
 /* v10: response-method tags only; legacy multi-select flow field removed */
 
