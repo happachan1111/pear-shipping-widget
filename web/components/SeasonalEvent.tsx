@@ -1,10 +1,10 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { EditableTable } from "@/components/EditableTable";
 import { useSeasonal } from "@/lib/useSeasonal";
-import { SEASONAL, SEASONAL_BY_KEY, cardRate, newId, yearsOf, type Card, type Forecast, type Invoice, type SeasonalKey } from "@/lib/seasonal";
+import { SEASONAL_BY_KEY, cardRate, newId, yearsOf, type Card, type Forecast, type Invoice, type SeasonalKey } from "@/lib/seasonal";
 import { todayJST } from "@/lib/schedule";
+import { legacyPortal } from "@/lib/nav";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
 
@@ -100,7 +100,11 @@ export function SeasonalEvent({ event }: { event: SeasonalKey }) {
   return (
     <div className="page seasonal">
       <header className="pageHeader">
-        <h1>{info.label}</h1>
+        <div>
+          <p className="eyebrow small">季節イベント</p>
+          <h1>{info.label}</h1>
+          <p className="lead">業務情報や作業をここから確認できます。</p>
+        </div>
         <div className="actions">
           <button type="button" onClick={() => (!anyDirty || confirm("未保存の変更があります。破棄して再読み込みしますか？")) && void s.reload()} disabled={s.state === "loading"}>
             再読み込み
@@ -108,25 +112,23 @@ export function SeasonalEvent({ event }: { event: SeasonalKey }) {
         </div>
       </header>
 
-      <nav className="eventTabs" aria-label="イベント">
-        {SEASONAL.map((e) => (
-          <Link
-            key={e.key}
-            href={`/events/${e.key}`}
-            className={"chip" + (e.key === event ? " active" : "")}
-            aria-current={e.key === event ? "page" : undefined}
-            onClick={(ev) => {
-              if (anyDirty && !confirm("未保存の変更があります。破棄して移動しますか？")) ev.preventDefault();
-            }}
-          >
-            {e.label}
-          </Link>
-        ))}
-      </nav>
-
-      <div className="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === "forecast"} className={tab === "forecast" ? "active" : ""} onClick={() => setTab("forecast")}>予測・カード</button>
-        <button type="button" role="tab" aria-selected={tab === "invoice"} className={tab === "invoice" ? "active" : ""} onClick={() => setTab("invoice")}>伝票発行クラウド</button>
+      <div>
+        <p className="eyebrow small">作業メニュー</p>
+        <h2 className="sectionTitle">作業を開く</h2>
+      </div>
+      <div className="workMenu" role="tablist" aria-label="作業">
+        <button type="button" role="tab" className="workCard" aria-selected={tab === "forecast"} onClick={() => setTab("forecast")}>
+          <strong>予測・カード →</strong>
+          <small>出荷の予測やカードを確認</small>
+        </button>
+        <button type="button" role="tab" className="workCard" aria-selected={tab === "invoice"} onClick={() => setTab("invoice")}>
+          <strong>伝票発行 →</strong>
+          <small>伝票の発行画面を開く</small>
+        </button>
+        <a className="workCard" href={legacyPortal(event)} target="_blank" rel="noopener">
+          <strong>業務情報 ↗</strong>
+          <small>作業・注意点、キャンセル対応、問い合わせ（旧画面）</small>
+        </a>
       </div>
 
       <p className={"status" + (s.state === "error" ? " error" : "")} role="status">

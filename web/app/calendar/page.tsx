@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { ScheduleDialog } from "@/components/ScheduleDialog";
-import { CategoryBadge, EventLabel, ScheduleItem } from "@/components/ScheduleParts";
+import { CategoryBadge, LegendDot, ScheduleItem } from "@/components/ScheduleParts";
 import { useScheduleActions } from "@/components/useScheduleActions";
 import { CATEGORIES, EVENTS, EVENT_BY_KEY, type Category, type EventKey } from "@/lib/events";
 import { coversDate, displayTitle, todayJST, type Schedule } from "@/lib/schedule";
@@ -78,7 +78,11 @@ export default function CalendarPage() {
   return (
     <div className="page calendarPage">
       <header className="pageHeader">
-        <h1>運営カレンダー</h1>
+        <div>
+          <p className="eyebrow">TEARLUM PORTAL</p>
+          <h1>運営カレンダー</h1>
+          <p className="lead">通常の業務と季節イベントの予定を、ひとつに。</p>
+        </div>
         <div className="actions">
           <button type="button" onClick={() => void s.reload()} disabled={s.state === "loading"}>再読み込み</button>
           <button type="button" className="primary" onClick={() => s.openNew({ event: eventFilter === "all" ? "normal" : eventFilter, date: today.startsWith(month) ? today : month + "-01" })} disabled={s.state !== "ready"}>
@@ -87,24 +91,34 @@ export default function CalendarPage() {
         </div>
       </header>
 
-      <section className="toolbar" aria-label="表示の切り替え">
+      <section className="controls" aria-label="表示の切り替え">
         <div className="monthNav">
-          <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="前の月">‹</button>
+          <button type="button" className="navArrow" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="前の月">‹</button>
           <h2>{y}年{m}月</h2>
-          <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="次の月">›</button>
+          <button type="button" className="navArrow" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="次の月">›</button>
           <button type="button" onClick={() => setMonth(today.slice(0, 7))}>今月</button>
+          <span className="spacer" />
           <input type="month" value={month} onChange={(e) => /^\d{4}-\d{2}$/.test(e.target.value) && setMonth(e.target.value)} aria-label="年月を選ぶ" />
         </div>
         <div className="filters">
-          <select value={eventFilter} onChange={(e) => setEventFilter(e.target.value as EventKey | "all")} aria-label="イベント">
-            <option value="all">すべてのイベント</option>
-            {EVENTS.map((ev) => <option key={ev.key} value={ev.key}>{ev.label}</option>)}
-          </select>
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value as Category | "all")} aria-label="区分">
-            <option value="all">すべての区分</option>
-            {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-          </select>
-          <input type="search" placeholder="予定名・取引先・メモで検索" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="検索" />
+          <label>
+            イベント
+            <select value={eventFilter} onChange={(e) => setEventFilter(e.target.value as EventKey | "all")}>
+              <option value="all">すべて</option>
+              {EVENTS.map((ev) => <option key={ev.key} value={ev.key}>{ev.label}</option>)}
+            </select>
+          </label>
+          <label>
+            区分
+            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value as Category | "all")}>
+              <option value="all">すべて</option>
+              {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </label>
+          <label className="grow">
+            検索
+            <input type="search" placeholder="予定名・取引先で検索" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
           <label className="checkField small">
             <input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} />
             <span>完了を隠す</span>
@@ -126,10 +140,16 @@ export default function CalendarPage() {
       {s.notice && <p className="alert" role="alert">{s.notice} <button type="button" onClick={s.dismissNotice}>閉じる</button></p>}
 
       <div className="legend" aria-label="凡例">
-        {EVENTS.map((ev) => <EventLabel key={ev.key} event={ev.key} />)}
-        <span className="legendGap" />
-        {CATEGORIES.map((c) => <CategoryBadge key={c} category={c} />)}
+        {EVENTS.map((ev) => <LegendDot key={ev.key} event={ev.key} />)}
       </div>
+      <details className="howto">
+        <summary>使い方・区分の見方</summary>
+        <ul>
+          <li>日付の「＋」で予定を追加、予定を押すと編集できます。</li>
+          <li>予定の左のチェックで「完了」にできます。「完了を隠す」で非表示にできます。</li>
+        </ul>
+        <div className="categoryLegend">{CATEGORIES.map((c) => <CategoryBadge key={c} category={c} />)}</div>
+      </details>
 
       {listMode ? (
         <section className="agenda">
