@@ -196,4 +196,9 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 .aiPanel .aiNote{margin:0 12px 6px;font-size:11px}.aiPanel .aiLog{padding:6px 12px}.aiPanel .aiChips,.aiPanel .aiChipHelp{padding-left:12px;padding-right:12px;margin-left:0;margin-right:0}
 .aiPanel .aiChips{flex-wrap:nowrap;gap:4px}.aiPanel .aiChips button{padding:3px 9px;font-size:12px;white-space:nowrap}.aiPanel .aiChipHelp{font-size:11px}.aiPanel .aiForm{padding:8px 12px 12px}.aiPanel .aiBubble{font-size:13px}.aiPanel .aiHello .aiFull{height:96px}
 .aiChipHelp{margin:0 16px 4px;font-size:12px;color:#6f6c67}
+/* メール文面の枠（本文だけコピーできる） */
+.aiMail{margin:8px 0;border:1px solid #d9cfd6;border-radius:10px;background:#fff;overflow:hidden}
+.aiMailBody{padding:10px 12px;white-space:pre-wrap;font-size:13px;line-height:1.7;color:#2c2c2b}
+.aiMailCopy{display:block;width:100%;min-height:36px;border:0;border-top:1px solid #eee3ea;background:#fff3f7;color:#b2466b;font-weight:700;font-size:13px;cursor:pointer}
+.aiDialog.rare .aiMailCopy{background:#eef7fd;color:#2f77ad}
 

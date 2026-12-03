@@ -47,10 +47,26 @@
  let history=[],busy=false;
 
  function pageLabel(){return (document.querySelector('.crumb, #breadcrumb, .topbar .current')?.textContent||document.title||'').trim().slice(0,60)}
+ // AIが【文面ここから】〜【文面ここまで】で囲んだメール文面は、枠に入れて「文面をコピー」で本文だけコピーできるようにする
+ const MAIL_RE=/【文面ここから】\s*\n?([\s\S]*?)\n?\s*【文面ここまで】/g;
+ function copyBtn(label,text,cls){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=()=>{navigator.clipboard?.writeText(text).then(()=>{b.textContent='コピーしました';setTimeout(()=>b.textContent=label,1500)}).catch(()=>{b.textContent='コピーできませんでした'})};return b}
  function add(role,text,opts={}){
   const el=document.createElement('div');el.className='aiMsg '+role+(opts.error?' error':'');
-  el.innerHTML=(role==='assistant'?'<div class="aiWho"><span class="aiAvatar">'+face(who.id)+'</span>'+esc(who.name)+'</div>':'')+'<div class="aiBubble">'+(role==='assistant'&&!opts.error?render(text):esc(text).replace(/\n/g,'<br>'))+'</div>';
-  if(role==='assistant'&&!opts.error&&!opts.thinking&&!opts.noCopy){const b=document.createElement('button');b.type='button';b.className='aiCopy';b.textContent='コピー';b.onclick=()=>{navigator.clipboard?.writeText(text).then(()=>{b.textContent='コピーしました';setTimeout(()=>b.textContent='コピー',1500)}).catch(()=>{b.textContent='コピーできませんでした'})};el.appendChild(b)}
+  el.innerHTML=(role==='assistant'?'<div class="aiWho"><span class="aiAvatar">'+face(who.id)+'</span>'+esc(who.name)+'</div>':'');
+  const bubble=document.createElement('div');bubble.className='aiBubble';el.appendChild(bubble);
+  const ok=role==='assistant'&&!opts.error;
+  if(!ok){bubble.innerHTML=esc(text).replace(/\n/g,'<br>')}
+  else{
+   let last=0,m,mails=0;MAIL_RE.lastIndex=0;
+   while((m=MAIL_RE.exec(text))){
+    if(m.index>last)bubble.insertAdjacentHTML('beforeend',render(text.slice(last,m.index).trim()));
+    const mail=m[1].trim(),box=document.createElement('div');box.className='aiMail';
+    const body=document.createElement('div');body.className='aiMailBody';body.textContent=mail;box.appendChild(body);
+    box.appendChild(copyBtn('文面をコピー',mail,'aiMailCopy'));bubble.appendChild(box);last=MAIL_RE.lastIndex;mails++;
+   }
+   if(last<text.length)bubble.insertAdjacentHTML('beforeend',render(text.slice(last).trim()));
+   if(!opts.thinking&&!opts.noCopy&&!mails)el.appendChild(copyBtn('コピー',text,'aiCopy'));
+  }
   log.appendChild(el);log.scrollTop=log.scrollHeight;return el;
  }
  function showPass(on){passForm.hidden=!on;form.hidden=on;$('.aiChips').hidden=on;if(on)$('.aiChipHelp').hidden=true;if(on)setTimeout(()=>$('.aiPass').focus(),0)}
