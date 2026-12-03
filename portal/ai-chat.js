@@ -39,7 +39,7 @@
  dialog.innerHTML=`<div class="aiHead"><h2 id="aiTitle"><span class="aiAvatar"></span><span class="aiName"></span><span class="aiRare" hidden>レア！</span></h2><div class="aiHeadActions"><button type="button" class="aiReset">新しい会話</button><button type="button" class="aiClose" aria-label="閉じる">×</button></div></div>
  <p class="aiQuota" aria-live="polite"></p><p class="aiNote">使い方・取引先の対応・お客様への文面づくりを手伝います。<strong>回答は必ず元の画面で確認してから</strong>使ってください。お客様の氏名・住所・電話番号・注文番号などは入力しないでください。</p>
  <div class="aiLog" role="log" aria-live="polite"></div>
- <div class="aiChips"><button type="button" data-t="○○の使い方を教えて！">使い方</button><button type="button" data-t="○○の○○の対応方法教えて">取引先の対応</button><button type="button" data-t="&quot;お問い合わせ内容：○○・対応：○○&quot;これでメールの文面を作って！">お客様への文面</button></div><p class="aiChipHelp" hidden>「○○」を書きかえて送信してください（Tabキーで次の「○○」へ）</p>
+ <div class="aiChips"><button type="button" data-t="○○の使い方を教えて！">使い方</button><button type="button" data-t="○○の○○の対応方法教えて">取引先の対応</button><button type="button" data-t="&quot;お問い合わせ内容：○○・対応：○○&quot;これでメールの文面を作って！">お客様への文面</button></div><p class="aiChipHelp" hidden>「○○」を書きかえて送信（Tabで次の「○○」へ）</p>
  <form class="aiForm"><textarea class="aiInput" rows="2" maxlength="2000" placeholder="質問を入力（Enterで送信、Shift+Enterで改行）" aria-label="質問"></textarea><button type="submit" class="aiSend">送信</button></form>
  <form class="aiPassForm" hidden><label>合言葉<input type="password" class="aiPass" autocomplete="off" required></label><button type="submit">はじめる</button><p class="aiPassNote">社内で共有している合言葉を入力してください。このブラウザに保存されます。</p></form>`;
  document.body.appendChild(dialog);
@@ -78,8 +78,9 @@
 
  // パソコンでは画面をふさがない横のパネルで開く（作業しながら聞ける）。スマホは全面で開く
  const wide=()=>matchMedia('(min-width:901px)').matches;
- launcher.onclick=()=>{if(dialog.open){dialog.close();return}if(!history.length)greet();showPass(!getPass());wide()?dialog.show():dialog.showModal();dialog.classList.toggle('aiPanel',!dialog.matches(':modal'));if(getPass())input.focus()};
+ launcher.onclick=()=>{if(dialog.open){dialog.close();return}if(!history.length)greet();showPass(!getPass());wide()?dialog.show():dialog.showModal();const panel=!dialog.matches(':modal');dialog.classList.toggle('aiPanel',panel);document.getElementById('app')?.classList.toggle('aiOpen',panel);if(getPass())input.focus()};
  $('.aiClose').onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>document.getElementById('app')?.classList.remove('aiOpen'));
  $('.aiReset').onclick=()=>{greet();input.focus()};
  dialog.addEventListener('click',e=>{if(e.target===dialog&&dialog.matches(':modal'))dialog.close();const c=e.target.closest('[data-q]');if(c)ask(c.dataset.q);const t=e.target.closest('[data-t]');if(t)useTemplate(t.dataset.t)});
  // 決まった聞き方を質問欄に入れて、最初の「○○」を選んだ状態にする
