@@ -22,7 +22,7 @@
 
  const dialog=document.createElement('dialog');dialog.id='aiDialog';dialog.className='aiDialog';dialog.setAttribute('aria-labelledby','aiTitle');
  dialog.innerHTML=`<div class="aiHead"><h2 id="aiTitle"><span aria-hidden="true">✦</span> ポータルAI</h2><div class="aiHeadActions"><button type="button" class="aiReset">新しい会話</button><button type="button" class="aiClose" aria-label="閉じる">×</button></div></div>
- <p class="aiNote">使い方・取引先の対応・お客様への文面づくりを手伝います。<strong>回答は必ず元の画面で確認してから</strong>使ってください。お客様の氏名・住所・電話番号・注文番号などは入力しないでください。</p>
+ <p class="aiQuota" aria-live="polite"></p><p class="aiNote">使い方・取引先の対応・お客様への文面づくりを手伝います。<strong>回答は必ず元の画面で確認してから</strong>使ってください。お客様の氏名・住所・電話番号・注文番号などは入力しないでください。</p>
  <div class="aiLog" role="log" aria-live="polite"></div>
  <div class="aiChips"><button type="button" data-q="長期休暇の出荷予定の使い方を教えて">使い方</button><button type="button" data-q="福田屋のキャンセル対応を教えて">取引先の対応</button><button type="button" data-q="年末年始のお届けができないことを伝えるお客様向けメールの下書きを作って">お客様への文面</button></div>
  <form class="aiForm"><textarea class="aiInput" rows="2" maxlength="2000" placeholder="質問を入力（Enterで送信、Shift+Enterで改行）" aria-label="AIへの質問"></textarea><button type="submit" class="aiSend">送信</button></form>
@@ -52,9 +52,11 @@
    const r=await fetch(API+'/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Portal-Pass':getPass()},body:JSON.stringify({messages:history.slice(-24),page:pageLabel()}),signal:ac.signal}).finally(()=>clearTimeout(t));
    const d=await r.json().catch(()=>({}));
    wait.remove();
+   if(d.error==='monthly_limit')$('.aiQuota').textContent='今月の上限に達しました';
    if(r.status===401){setPass('');history.pop();add('assistant',d.message||'合言葉が違います。',{error:true});showPass(true);return}
    if(!r.ok||!d.answer){history.pop();add('assistant',d.message||('AIに接続できませんでした（'+r.status+'）。'),{error:true});return}
    history.push({role:'assistant',content:d.answer});add('assistant',d.answer);
+   if(typeof d.remaining==='number')$('.aiQuota').textContent='今月の残り '+d.remaining+' 回（上限 '+d.limit+' 回）';
   }catch(e){wait.remove();history.pop();add('assistant',e?.name==='AbortError'?'AIの返事が60秒以内に届きませんでした。もう一度お試しください。':'AIに接続できませんでした。通信状況を確認してください。',{error:true})}
   finally{busy=false;send.disabled=false;input.focus()}
  }

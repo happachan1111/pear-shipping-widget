@@ -10,12 +10,15 @@
 //   AI_PROVIDER         … 使うAI。anthropic（Claude・省略時）または openai（ChatGPT）
 //   ANTHROPIC_API_KEY   … AI_PROVIDER=anthropic のとき必要
 //   OPENAI_API_KEY      … AI_PROVIDER=openai のとき必要（シークレット）
+//   MONTHLY_LIMIT       … 1か月に答える質問の上限（回）。省略時 300。0 なら止める
+//   DB（D1 のバインド） … 今月の利用回数を数える。pear_deadline_db を「DB」という名前でつなぐ（新しい表 portal_ai_usage を作るだけで既存データには触れない）
 //   MODEL               … 使うモデル名。anthropic は省略時 claude-sonnet-5-5、openai は必須（OpenAI の管理画面に出ているモデル名）
 
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const MAX_HISTORY = 12;          // 送る会話の往復の上限
 const MAX_QUESTION = 2000;       // 1回の質問の文字数上限
-const RATE_PER_HOUR = 40;        // 同じ接続元から1時間あたりの上限（Worker のインスタンスごとの簡易制限）
+const RATE_PER_HOUR = 40;
+const DEFAULT_MONTHLY_LIMIT = 300;        // 同じ接続元から1時間あたりの上限（Worker のインスタンスごとの簡易制限）
 const KNOWLEDGE_TTL = 10 * 60e3; // 使い方ガイド・業務情報の読み直し間隔
 const LIVE_TTL = 60e3;           // 最新データの読み直し間隔
 
@@ -48,6 +51,12 @@ export default {
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
       if (!allow(ip)) return json({ error: 'rate', message: '短時間に質問が多すぎます。しばらくしてからお試しください。' }, cors, 429);
 
+      // 今月の上限（D1 で数える）
+      const limit = monthlyLimit(env), month = isoJST(new Date()).slice(0, 7);
+      const used = await usedThisMonth(env, month);
+      if (used !== null && used >= limit)
+        return json({ error: 'monthly_limit', message: `今月のAIの利用上限（${limit}回）に達しました。来月1日に使えるようになります。急ぎの場合は管理者に相談してください。`, remaining: 0, limit }, cors, 429);
+
       const body = await request.json().catch(() => null);
       const messages = cleanMessages(body?.messages);
       if (!messages.length || messages[messages.length - 1].role !== 'user')
@@ -59,7 +68,8 @@ export default {
         ? await askOpenAI(env, [rules(page), knowledge, live].join('\n\n'), messages)
         : await askAnthropic(env, rules(page), knowledge, live, messages);
       if (!answer) return json({ error: 'upstream', message: 'AIからの返事を受け取れませんでした（' + status + '）。少し待ってからお試しください。' }, cors, 502);
-      return json({ answer, usage: usage || null }, cors);
+      const after = await addUsage(env, month, usage);
+      return json({ answer, remaining: after === null ? null : Math.max(0, limit - after), limit }, cors);
     } catch (e) {
       console.error(e);
       return json({ error: 'server', message: 'エラーが発生しました。少し待ってからお試しください。' }, cors, 500);
@@ -88,6 +98,28 @@ async function askOpenAI(env, systemText, messages) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { console.error('openai error', res.status, JSON.stringify(data).slice(0, 500)); return { answer: '', status: res.status }; }
   return { answer: String(data.choices?.[0]?.message?.content || '').trim(), usage: data.usage, status: res.status };
+}
+
+function monthlyLimit(env) {
+  const n = Number(env.MONTHLY_LIMIT);
+  return Number.isFinite(n) && String(env.MONTHLY_LIMIT ?? '').trim() !== '' ? Math.max(0, Math.floor(n)) : DEFAULT_MONTHLY_LIMIT;
+}
+const USAGE_TABLE = 'CREATE TABLE IF NOT EXISTS portal_ai_usage (month TEXT PRIMARY KEY, requests INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)';
+/** 今月の質問回数。DB がつながっていなければ null（回数の上限なし。API側の残高と1時間あたりの制限だけが効く） */
+async function usedThisMonth(env, month) {
+  if (!env.DB) return null;
+  await env.DB.prepare(USAGE_TABLE).run();
+  const row = await env.DB.prepare('SELECT requests FROM portal_ai_usage WHERE month=?').bind(month).first();
+  return Number(row?.requests || 0);
+}
+async function addUsage(env, month, usage) {
+  if (!env.DB) return null;
+  const inTok = Number(usage?.input_tokens ?? usage?.prompt_tokens ?? 0) + Number(usage?.cache_creation_input_tokens || 0) + Number(usage?.cache_read_input_tokens || 0);
+  const outTok = Number(usage?.output_tokens ?? usage?.completion_tokens ?? 0);
+  await env.DB.prepare('INSERT INTO portal_ai_usage (month, requests, input_tokens, output_tokens, updated_at) VALUES (?, 1, ?, ?, ?) ON CONFLICT(month) DO UPDATE SET requests=requests+1, input_tokens=input_tokens+excluded.input_tokens, output_tokens=output_tokens+excluded.output_tokens, updated_at=excluded.updated_at')
+    .bind(month, inTok, outTok, Date.now()).run();
+  const row = await env.DB.prepare('SELECT requests FROM portal_ai_usage WHERE month=?').bind(month).first();
+  return Number(row?.requests || 0);
 }
 
 function json(data, cors, status = 200) {
