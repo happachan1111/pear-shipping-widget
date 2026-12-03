@@ -113,7 +113,19 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 .supportDock{gap:10px}
 .aiLauncher{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:10px 16px;border:1px solid #c9d8e6;border-radius:24px;background:#fff;color:#235f83;font:700 15px/1.4 inherit;cursor:pointer;pointer-events:auto;box-shadow:0 2px 8px rgb(0 0 0/.08)}
 .aiLauncher:hover{background:#eef5fb}
-.aiIcon{font-size:16px}
+.aiIcon{display:inline-flex;width:28px;height:28px;margin:-4px 0}
+.aiIcon svg,.aiAvatar svg{width:100%;height:100%;display:block}
+.aiLauncher{border-color:#f0c4d2;color:#b2466b}
+.aiLauncher:hover{background:#fff3f7}
+.aiHead h2{display:flex;align-items:center;gap:8px}
+.aiHead h2 .aiAvatar{display:inline-flex;width:36px;height:36px}
+.aiRare{padding:2px 8px;border-radius:10px;background:linear-gradient(90deg,#6fb3e0,#b98ce0);color:#fff;font-size:11px;font-weight:700}
+.aiRare[hidden]{display:none}
+.aiWho{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#b2466b}
+.aiWho .aiAvatar{display:inline-flex;width:24px;height:24px}
+.aiDialog .aiMsg.assistant:not(.error) .aiBubble{background:#fff3f7}
+.aiDialog.rare .aiWho{color:#2f77ad}
+.aiDialog.rare .aiMsg.assistant:not(.error) .aiBubble{background:#eef7fd}
 .aiDialog{border:0;border-radius:16px;padding:0;width:min(620px,calc(100vw - 24px));height:min(720px,calc(100dvh - 32px));box-shadow:0 20px 60px rgb(0 0 0/.25);display:none;flex-direction:column}
 .aiDialog[open]{display:flex}
 .aiDialog::backdrop{background:rgb(20 24 28/.4)}

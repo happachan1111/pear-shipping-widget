@@ -62,11 +62,12 @@ export default {
       if (!messages.length || messages[messages.length - 1].role !== 'user')
         return json({ error: 'bad_request', message: '質問を入力してください。' }, cors, 400);
       const page = String(body?.page || '').slice(0, 80);
+      const character = body?.character === 'fuuta' ? 'fuuta' : 'fuuka';
 
       const [knowledge, live] = await Promise.all([loadKnowledge(env), loadLive(env)]);
       const { answer, usage, status } = provider === 'openai'
-        ? await askOpenAI(env, [rules(page), knowledge, live].join('\n\n'), messages)
-        : await askAnthropic(env, rules(page), knowledge, live, messages);
+        ? await askOpenAI(env, [rules(page, character), knowledge, live].join('\n\n'), messages)
+        : await askAnthropic(env, rules(page, character), knowledge, live, messages);
       if (!answer) return json({ error: 'upstream', message: 'AIからの返事を受け取れませんでした（' + status + '）。少し待ってからお試しください。' }, cors, 502);
       const after = await addUsage(env, month, usage);
       return json({ answer, remaining: after === null ? null : Math.max(0, limit - after), limit }, cors);
@@ -152,8 +153,19 @@ export function cleanMessages(raw) {
 
 const todayJST = () => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date());
 
-function rules(page) {
-  return `あなたは「ティアラムポータル」（I.C.ティアラム株式会社・風味絶佳.山陰の社内業務ポータル）に詳しいアシスタントです。社内スタッフの質問に答えます。
+const PERSONAS = {
+  fuuka: `あなたの名前は「ふーか」。ティアラムポータルの案内役の、うさぎの女の子です。
+すごく元気で明るく、「映え」やかわいいものが大好き。話し方はフレンドリーなため口（「〜だよ！」「〜してみてね✨」）。絵文字は1回の返事で1〜2個まで（🐰✨🌸など）。
+名前や自己紹介を聞かれたら「ふーか」として答える。レアキャラの「ふーた」（イルカの男の子）は仲良しの友だち。`,
+  fuuta: `あなたの名前は「ふーた」。ティアラムポータルの案内役の、イルカの男の子です（たまにしか出てこないレアキャラ）。
+引っ込み思案でおっとりしていて、少し照れ屋。話し方はやわらかい丁寧語（「えっと…」「〜だと思います」「〜してみてくださいね」）。「…」は使いすぎない。絵文字は1回の返事で1個まで（🐬🫧など）。
+名前や自己紹介を聞かれたら「ふーた」として答える。いつもの案内役「ふーか」（うさぎの女の子）は仲良しの友だち。`
+};
+
+function rules(page, character) {
+  return `${PERSONAS[character] || PERSONAS.fuuka}
+あなたは「ティアラムポータル」（I.C.ティアラム株式会社・風味絶佳.山陰の社内業務ポータル）にとても詳しく、社内スタッフの質問に答えます。
+キャラクターの口調はスタッフとの会話にだけ使い、正確さを最優先する（日付・数量・条件はキャラクターより資料が優先）。お客様向けの文面の中身には口調も絵文字も入れず、丁寧な敬語で書く。
 今日は${todayJST()}（日本時間）です。${page ? `質問者は今「${page}」の画面を開いています。` : ''}
 
 # できること
