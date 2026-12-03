@@ -30,7 +30,8 @@
  /** お客様向けの案内文。1日地域は出荷不可の翌日から、2日地域は2日後からお届けできない */
  function mailText(plan,run,transitDays){
   const from=addDays(run.from,transitDays),to=addDays(run.to,transitDays),before=addDays(run.from,transitDays-1),after=addDays(run.to,transitDays+1);
-  const season=String(plan?.label||'長期休暇');
+  // 文面での呼び方（表の種類ごと）。お盆の表は「夏季休業」と案内する
+  const season=({gw:'ゴールデンウィーク',obon:'夏季休業',yearend:'年末年始'})[plan?.kind]||String(plan?.label||'長期休暇');
   return 'この程ご注文のお品でございますが、大変恐縮ながら、\n'+season+'は出荷元休業日の関係で、\n「'+md(from)+'～'+md(to)+'」のお届けは承ることができかねてしまいます。\n\nお客様にご不便をお掛けして大変心苦しいのですが、\nお届け日のご変更をお願いできませんでしょうか。\n\n※お届け希望日を「'+md(before)+'以前」または「'+md(after)+'以降」でご指定いただければ幸いです。';
  }
 
@@ -106,7 +107,7 @@
   }
   const t1=mailText(plan,run,1),t2=mailText(plan,run,2);
   dialog.innerHTML='<div class="mailCopyHead"><h2 id="mailCopyTitle">'+esc(supplier)+'：お届け日のご案内</h2><button type="button" data-mail-close aria-label="閉じる">×</button></div>'
-   +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.to))+'（'+esc(plan.label||'')+'）。お客様の地域に合わせて選んでください。</p>'
+   +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.to))+'（'+esc(plan.label||'')+'）。カレンダーの出荷不可から自動で作っています。お客様の地域に合わせて選んでください。</p>'
    +'<div class="mailCopyOptions">'
    +['1','2'].map(k=>'<section><div class="mailCopyRow"><strong>'+k+'日地域</strong><button type="button" class="primary" data-mail-copy="'+k+'">コピー</button></div><textarea readonly rows="9" data-mail-text="'+k+'">'+esc(k==='1'?t1:t2)+'</textarea></section>').join('')
    +'</div><p id="mailCopyStatus" class="mailCopyStatus" role="status"></p>';
