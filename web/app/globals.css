@@ -271,3 +271,43 @@ a.tile:hover { border-color: var(--brand); }
   .clockTime { font-size: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
+
+/* ---------- 季節イベント ---------- */
+.eventTabs, .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
+  padding: 5px 14px; font-size: 14px; text-decoration: none; cursor: pointer;
+}
+.chip:hover { border-color: var(--brand); }
+.chip.active { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); font-weight: 600; }
+.tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); }
+.tabs button { border: 0; border-radius: 8px 8px 0 0; background: transparent; padding: 8px 18px; font-weight: 600; color: var(--ink-2); margin-bottom: -2px; border-bottom: 2px solid transparent; }
+.tabs button.active { color: var(--brand); border-bottom-color: var(--brand); }
+.inlineField { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+
+.tableBlock { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tableTools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tableMessage { font-size: 13px; color: var(--ok); }
+.tableMessage.error { color: var(--danger); }
+.tableScroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.editTable { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px; }
+.editTable th { background: var(--surface-2); text-align: left; font-size: 12px; color: var(--ink-2); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.editTable td { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.editTable tbody tr:last-child td { border-bottom: 0; }
+.editTable td input:not([type="checkbox"]) { width: 100%; border-color: transparent; background: transparent; padding: 5px 6px; border-radius: 6px; }
+.editTable td input:not([type="checkbox"]):hover { border-color: var(--line); }
+.editTable td input:not([type="checkbox"]):focus { border-color: var(--brand); background: var(--surface); outline: none; }
+.editTable td.num input { text-align: right; font-variant-numeric: tabular-nums; }
+.editTable td input.invalid { border-color: var(--danger); background: #fdf0ef; }
+.editTable tr.dirty td { background: #fff8e8; }
+.editTable .req { color: var(--danger); margin-left: 2px; }
+.editTable .checkCol { width: 34px; text-align: center; }
+.editTable .checkCol input { width: 16px; height: 16px; accent-color: var(--brand); }
+.editTable .opCol { width: 118px; white-space: nowrap; }
+.rowOps { display: inline-flex; gap: 4px; }
+.rowOps button { padding: 3px 10px; font-size: 13px; }
+.seedTag { font-size: 11px; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+.rate { display: inline-block; padding: 0 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.editTable tfoot td { background: var(--surface-2); font-weight: 700; padding: 8px; border-top: 1px solid var(--line); }
+.editTable .totalLabel { text-align: right; color: var(--ink-2); font-weight: 600; }
+.editTable td.total { text-align: right; padding-right: 12px; font-variant-numeric: tabular-nums; }

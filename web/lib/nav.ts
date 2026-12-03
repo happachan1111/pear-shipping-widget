@@ -16,11 +16,11 @@ export const NAV: NavGroup[] = [
   {
     title: "季節イベント",
     links: [
-      { label: "母の日", href: legacyPortal("mother"), legacy: true },
-      { label: "父の日", href: legacyPortal("father"), legacy: true },
-      { label: "敬老の日", href: legacyPortal("aged"), legacy: true },
-      { label: "バレンタイン", href: legacyPortal("valentine"), legacy: true },
-      { label: "ホワイトデー", href: legacyPortal("white"), legacy: true },
+      { label: "母の日", href: "/events/mother" },
+      { label: "父の日", href: "/events/father" },
+      { label: "敬老の日", href: "/events/aged" },
+      { label: "バレンタイン", href: "/events/valentine" },
+      { label: "ホワイトデー", href: "/events/white" },
       { label: "梨・柿", href: legacyPortal("pear"), legacy: true },
       { label: "カニ", href: legacyPortal("crab"), legacy: true },
     ],
