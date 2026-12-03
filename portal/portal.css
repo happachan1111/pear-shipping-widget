@@ -5,7 +5,8 @@
 .navCalendar{display:flex;align-items:center;min-height:44px;border-radius:8px;padding:10px 12px;margin-bottom:16px;font-weight:650}.eventGroup{margin:0 0 4px}.eventGroup>summary{font-size:15px;font-weight:500}.eventGroup>summary:before{content:'›';transform:none}.eventGroup[open]>summary:before{transform:rotate(90deg)}.eventItems{padding-left:16px}.eventItems a{font-size:14px}.calendarLaunch{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:96px;padding:20px 24px;margin-top:24px;border:1px solid var(--line);border-radius:12px;background:var(--accentSoft)}.calendarLaunch strong{display:block;font-size:22px;margin-bottom:4px}.calendarLaunch span span{display:block;font-size:14px;color:var(--muted)}.homeGrid{margin-top:24px}
 
 /* Shared sidebar section-heading size. */
-.navCalendar,.navGroup>summary{font-size:16px;font-weight:700;line-height:24px}
+.navCalendar,.navBusiness,.navGroup>summary{font-size:16px;font-weight:700;line-height:24px}
+.navBusiness{display:flex;align-items:center;min-height:44px;border-radius:8px;padding:10px 12px;margin-bottom:16px;font-weight:650}
 
 /* v7: edge-aligned home scrolling and a compact, scannable home. */
 .home{max-width:none;margin:0;padding:0;width:100%;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable}
@@ -49,7 +50,7 @@
 
 /* Reserve a separate support dock so no link or schedule sits under the button. */
 :root{--supportDock:80px}
-.app.homeView .main{bottom:var(--supportDock)}
+.app .main{bottom:var(--supportDock)}
 .supportDock{position:fixed;left:var(--side);right:0;bottom:0;height:var(--supportDock);padding:12px 24px;display:flex;align-items:center;justify-content:flex-end;background:var(--canvas);border-top:1px solid var(--line);z-index:22}
 .supportDock .supportLauncher{position:relative}
 .app:not(.menuOpen) .supportDock{left:0}
