@@ -19,6 +19,10 @@
   const d=frameDoc();
   if(!d||!d.body){timer=setTimeout(apply,300);return}
   if(!d.documentElement.classList.contains('inPortal'))d.documentElement.classList.add('inPortal');
+  // ポータルのボタンが画面の下部バーにどれだけかぶるか（左のメニューに入っているときは 0）を画面側に伝える
+  const f=document.querySelector('#toolHost iframe'),dock=document.getElementById('homeSupportDock');
+  if(f&&dock){const fl=f.getBoundingClientRect().left;let r=0;for(const b of dock.children){const x=b.getBoundingClientRect();if(x.width)r=Math.max(r,x.right)}
+   const v=Math.max(0,Math.round(r-fl))+'px';if(d.documentElement.style.getPropertyValue('--portalDockInset')!==v)d.documentElement.style.setProperty('--portalDockInset',v)}
   const hit=DOCKS.find(x=>d.querySelector(x.sel));
   if(!hit){setDock(false);return}
   const h=Math.max(56,Math.min(120,Number(hit.height(d))||72));

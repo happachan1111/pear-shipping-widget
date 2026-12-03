@@ -181,3 +181,10 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 @media(max-width:900px){#homeSupportDock{padding-left:16px;padding-right:16px}}
 
 @media(max-width:600px){#homeSupportDock .supportLauncher{white-space:nowrap;font-size:13px;padding:10px 12px;gap:6px}}
+/* パソコンでメニューを開いているときは、左のメニュー（個口数などと同じ列）の下にまとめる */
+@media(min-width:901px){
+ .app.menuOpen #homeSupportDock,.app.menuOpen.toolDock #homeSupportDock{left:0;right:auto;width:var(--side);height:auto;flex-direction:column;align-items:stretch;gap:8px;padding:12px;background:var(--surface);border-top:1px solid var(--line);border-right:1px solid var(--line);pointer-events:auto;z-index:26}
+ .app.menuOpen #homeSupportDock>button{width:100%;justify-content:flex-start;margin:0;white-space:nowrap;font-size:15px;padding-left:12px;padding-right:12px}
+ .app.menuOpen .main{bottom:0}
+ .app.menuOpen .sidebar{padding-bottom:136px}
+}
