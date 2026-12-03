@@ -1,5 +1,5 @@
 'use strict';
-/* ティアラムポータルAI「ふーか」：サポートメニューの隣の「お助けAIに聞く」ボタンから開くチャット。
+/* ティアラムポータルAI「ふーか」：サポートメニューの隣の「困ったら聞いてね」ボタンから開くチャット。
    ボタンを押すたびに（会話の途中でなければ）ふーかか、レアキャラのふーたのどちらかが来る。
    質問は Cloudflare Worker（cloudflare/portal-ai/worker.js）に送り、Worker が Claude に問い合わせる。
    合言葉はこのブラウザにだけ保存する（共有データには保存しない）。会話もこのタブの中だけ。 */
@@ -32,7 +32,7 @@
  const launcher=document.createElement('button');
  launcher.type='button';launcher.id='aiLauncher';launcher.className='aiLauncher';
  launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-controls','aiDialog');
- launcher.innerHTML='<span class="aiFaces"><span class="aiAvatar">'+face('fuuka')+'</span><span class="aiAvatar">'+face('fuuta')+'</span></span><span>お助けAIに聞く</span>';launcher.title='困ったときは、ふーか・ふーたに聞いてね（押すとどちらかが来ます）';
+ launcher.innerHTML='<span class="aiFaces"><span class="aiAvatar">'+face('fuuka')+'</span><span class="aiAvatar">'+face('fuuta')+'</span></span><span>困ったら聞いてね</span>';launcher.title='困ったときは、ふーか・ふーたに聞いてね（押すとどちらかが来ます）';
  support.before(launcher);
 
  const dialog=document.createElement('dialog');dialog.id='aiDialog';dialog.className='aiDialog';dialog.setAttribute('aria-labelledby','aiTitle');
