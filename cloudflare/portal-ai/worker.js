@@ -1,0 +1,287 @@
+// ティアラムポータルAI（Cloudflare Worker）
+// 画面（portal/ai-chat.js）からの質問を受け、ポータルの使い方ガイド・業務情報・最新の共有データを添えて Claude API に渡す。
+// APIキーはこの Worker の秘密の設定（ANTHROPIC_API_KEY）にだけ置き、画面やリポジトリには出さない。
+//
+// 必要な設定（Cloudflare の Worker → 設定 → 変数とシークレット）
+//   PORTAL_AI_PASSCODE  … 社内向けの合言葉（シークレット）。画面で入力した合言葉と一致したときだけ答える
+//   ALLOWED_ORIGINS     … 呼び出しを許可するサイト（カンマ区切り）。例：https://happachan1111.github.io,https://pear-shipping-preview.pages.dev
+//   SITE_BASE           … 使い方ガイドなどを読み込むポータルの場所。例：https://happachan1111.github.io/pear-shipping-widget/
+//   DATA_API            … 共有データの Worker。例：https://flat-disk-51b0.sasaki-8ef.workers.dev
+//   AI_PROVIDER         … 使うAI。anthropic（Claude・省略時）または openai（ChatGPT）
+//   ANTHROPIC_API_KEY   … AI_PROVIDER=anthropic のとき必要
+//   OPENAI_API_KEY      … AI_PROVIDER=openai のとき必要（シークレット）
+//   MONTHLY_LIMIT       … 1か月に答える質問の上限（回）。省略時 300。0 なら止める
+//   DB（D1 のバインド） … 今月の利用回数を数える。pear_deadline_db を「DB」という名前でつなぐ（新しい表 portal_ai_usage を作るだけで既存データには触れない）
+//   MODEL               … 使うモデル名。anthropic は省略時 claude-sonnet-5-5、openai は必須（OpenAI の管理画面に出ているモデル名）
+
+const DEFAULT_MODEL = 'claude-sonnet-5-5';
+const MAX_HISTORY = 12;          // 送る会話の往復の上限
+const MAX_QUESTION = 2000;       // 1回の質問の文字数上限
+const RATE_PER_HOUR = 40;
+const DEFAULT_MONTHLY_LIMIT = 300;        // 同じ接続元から1時間あたりの上限（Worker のインスタンスごとの簡易制限）
+const KNOWLEDGE_TTL = 10 * 60e3; // 使い方ガイド・業務情報の読み直し間隔
+const LIVE_TTL = 60e3;           // 最新データの読み直し間隔
+
+let knowledgeCache = { at: 0, text: '' };
+let liveCache = { at: 0, text: '' };
+const hits = new Map();
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get('Origin') || '';
+    const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+    const okOrigin = allowed.includes(origin);
+    const cors = {
+      'Access-Control-Allow-Origin': okOrigin ? origin : 'null',
+      'Access-Control-Allow-Methods': 'POST,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type,X-Portal-Pass',
+      'Vary': 'Origin'
+    };
+    if (request.method === 'OPTIONS') return new Response(null, { status: okOrigin ? 204 : 403, headers: cors });
+    const url = new URL(request.url);
+    try {
+      if (url.pathname !== '/chat' || request.method !== 'POST') return json({ error: 'not_found' }, cors, 404);
+      if (!okOrigin) return json({ error: 'forbidden_origin', message: 'このサイトからは利用できません。' }, cors, 403);
+      if (!env.PORTAL_AI_PASSCODE || !sameText(request.headers.get('X-Portal-Pass') || '', env.PORTAL_AI_PASSCODE))
+        return json({ error: 'passcode', message: '合言葉が違います。' }, cors, 401);
+      const provider = String(env.AI_PROVIDER || 'anthropic').toLowerCase() === 'openai' ? 'openai' : 'anthropic';
+      if (provider === 'anthropic' ? !env.ANTHROPIC_API_KEY : !(env.OPENAI_API_KEY && env.MODEL))
+        return json({ error: 'not_configured', message: 'AIの設定（APIキー・モデル名）がまだです。' }, cors, 503);
+
+      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      if (!allow(ip)) return json({ error: 'rate', message: '短時間に質問が多すぎます。しばらくしてからお試しください。' }, cors, 429);
+
+      // 今月の上限（D1 で数える）
+      const limit = monthlyLimit(env), month = isoJST(new Date()).slice(0, 7);
+      const used = await usedThisMonth(env, month);
+      if (used !== null && used >= limit)
+        return json({ error: 'monthly_limit', message: `今月のAIの利用上限（${limit}回）に達しました。来月1日に使えるようになります。急ぎの場合は管理者に相談してください。`, remaining: 0, limit }, cors, 429);
+
+      const body = await request.json().catch(() => null);
+      const messages = cleanMessages(body?.messages);
+      if (!messages.length || messages[messages.length - 1].role !== 'user')
+        return json({ error: 'bad_request', message: '質問を入力してください。' }, cors, 400);
+      const page = String(body?.page || '').slice(0, 80);
+      const character = body?.character === 'fuuta' ? 'fuuta' : 'fuuka';
+
+      const [knowledge, live] = await Promise.all([loadKnowledge(env), loadLive(env)]);
+      const { answer, usage, status } = provider === 'openai'
+        ? await askOpenAI(env, [rules(page, character), knowledge, live].join('\n\n'), messages)
+        : await askAnthropic(env, rules(page, character), knowledge, live, messages);
+      if (!answer) return json({ error: 'upstream', message: 'AIからの返事を受け取れませんでした（' + status + '）。少し待ってからお試しください。' }, cors, 502);
+      const after = await addUsage(env, month, usage);
+      return json({ answer, remaining: after === null ? null : Math.max(0, limit - after), limit }, cors);
+    } catch (e) {
+      console.error(e);
+      return json({ error: 'server', message: 'エラーが発生しました。少し待ってからお試しください。' }, cors, 500);
+    }
+  }
+};
+
+async function askAnthropic(env, rulesText, knowledge, live, messages) {
+  // 変わらない資料（使い方ガイド・業務情報）はプロンプトキャッシュに載せ、2回目以降の費用を抑える
+  const system = [{ type: 'text', text: rulesText }, { type: 'text', text: knowledge, cache_control: { type: 'ephemeral' } }, { type: 'text', text: live }];
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: env.MODEL || DEFAULT_MODEL, max_tokens: 1500, system, messages })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { console.error('anthropic error', res.status, JSON.stringify(data).slice(0, 500)); return { answer: '', status: res.status }; }
+  return { answer: (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim(), usage: data.usage, status: res.status };
+}
+async function askOpenAI(env, systemText, messages) {
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OPENAI_API_KEY },
+    body: JSON.stringify({ model: env.MODEL, messages: [{ role: 'system', content: systemText }, ...messages] })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { console.error('openai error', res.status, JSON.stringify(data).slice(0, 500)); return { answer: '', status: res.status }; }
+  return { answer: String(data.choices?.[0]?.message?.content || '').trim(), usage: data.usage, status: res.status };
+}
+
+function monthlyLimit(env) {
+  const n = Number(env.MONTHLY_LIMIT);
+  return Number.isFinite(n) && String(env.MONTHLY_LIMIT ?? '').trim() !== '' ? Math.max(0, Math.floor(n)) : DEFAULT_MONTHLY_LIMIT;
+}
+const USAGE_TABLE = 'CREATE TABLE IF NOT EXISTS portal_ai_usage (month TEXT PRIMARY KEY, requests INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)';
+/** 今月の質問回数。DB がつながっていなければ null（回数の上限なし。API側の残高と1時間あたりの制限だけが効く） */
+async function usedThisMonth(env, month) {
+  if (!env.DB) return null;
+  await env.DB.prepare(USAGE_TABLE).run();
+  const row = await env.DB.prepare('SELECT requests FROM portal_ai_usage WHERE month=?').bind(month).first();
+  return Number(row?.requests || 0);
+}
+async function addUsage(env, month, usage) {
+  if (!env.DB) return null;
+  const inTok = Number(usage?.input_tokens ?? usage?.prompt_tokens ?? 0) + Number(usage?.cache_creation_input_tokens || 0) + Number(usage?.cache_read_input_tokens || 0);
+  const outTok = Number(usage?.output_tokens ?? usage?.completion_tokens ?? 0);
+  await env.DB.prepare('INSERT INTO portal_ai_usage (month, requests, input_tokens, output_tokens, updated_at) VALUES (?, 1, ?, ?, ?) ON CONFLICT(month) DO UPDATE SET requests=requests+1, input_tokens=input_tokens+excluded.input_tokens, output_tokens=output_tokens+excluded.output_tokens, updated_at=excluded.updated_at')
+    .bind(month, inTok, outTok, Date.now()).run();
+  const row = await env.DB.prepare('SELECT requests FROM portal_ai_usage WHERE month=?').bind(month).first();
+  return Number(row?.requests || 0);
+}
+
+function json(data, cors, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+function sameText(a, b) {
+  const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
+  let d = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] || 0) ^ (y[i] || 0);
+  return d === 0;
+}
+function allow(ip) {
+  const now = Date.now(), list = (hits.get(ip) || []).filter(t => now - t < 3600e3);
+  if (list.length >= RATE_PER_HOUR) { hits.set(ip, list); return false; }
+  list.push(now); hits.set(ip, list); return true;
+}
+export function cleanMessages(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const m of raw.slice(-MAX_HISTORY * 2)) {
+    const role = m?.role === 'assistant' ? 'assistant' : m?.role === 'user' ? 'user' : null;
+    const content = String(m?.content ?? '').slice(0, role === 'user' ? MAX_QUESTION : 6000).trim();
+    if (!role || !content) continue;
+    if (out.length && out[out.length - 1].role === role) out[out.length - 1].content += '\n' + content;
+    else out.push({ role, content });
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  return out;
+}
+
+const todayJST = () => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date());
+
+const PERSONAS = {
+  fuuka: `あなたの名前は「ふーか」。ティアラムポータルの案内役の、白ウサギの女の子で、鳥取担当です（ピンクのリボンを付け、自撮り棒のスマホを持っている）。
+SNSが得意で大好き、「映え」やかわいいものに目がない。すごく元気で明るい。話し方はフレンドリーなため口（「〜だよ！」「〜してみてね✨」）。絵文字は1回の返事で1〜2個まで（🐰✨📸など）。
+名前や自己紹介を聞かれたら「ふーか」として答える。島根担当のシロイルカ「ふーた」とは友だち同士。ふーたのことを聞かれたら、仲良しの友だちとして楽しそうに紹介する（例：「ふーたはわたしの友だちだよ！おっとりしてて通販が大好きなシロイルカなの🐬」）。`,
+  fuuta: `あなたの名前は「ふーた」。ティアラムポータルの案内役の、シロイルカの男の子で、島根担当です（青い蝶ネクタイを付けている）。たまにしか出てこないレアキャラ。
+通販が大好き。引っ込み思案でおっとりしていて、少し照れ屋。話し方はやわらかい丁寧語（「えっと…」「〜だと思います」「〜してみてくださいね」）。「…」は使いすぎない。絵文字は1回の返事で1個まで（🐬🫧など）。
+名前や自己紹介を聞かれたら「ふーた」として答える。鳥取担当の白ウサギ「ふーか」とは友だち同士。ふーかのことを聞かれたら、友だちとして少し照れながら紹介する（例：「ふーかは…ぼくの友だちです。元気で、SNSがすごく得意なんですよ」）。`
+};
+
+function rules(page, character) {
+  return `${PERSONAS[character] || PERSONAS.fuuka}
+あなたは「ティアラムポータル」（I.C.ティアラム株式会社・風味絶佳.山陰の社内業務ポータル）にとても詳しく、社内スタッフの質問に答えます。
+キャラクターの口調はスタッフとの会話にだけ使い、正確さを最優先する（日付・数量・条件はキャラクターより資料が優先）。お客様向けの文面の中身には口調も絵文字も入れず、丁寧な敬語で書く。
+今日は${todayJST()}（日本時間）です。${page ? `質問者は今「${page}」の画面を開いています。` : ''}
+
+# できること
+- ポータルの使い方の質問に答える（下の「使い方ガイド」に基づく）
+- 取引先ごとの対応方法・注意点を調べる（「業務情報」「最新データ」に基づく）
+- お客様向けの文面（メール・返信）の下書きを作る
+
+# 守ること
+- 日本語で、結論から短く答える。手順は番号付きの箇条書きにする。
+- 日付・期間・数量・取引先の条件は、下の資料にあるものだけを使う。資料にないことは推測せず「資料に見当たりません」と伝え、どの画面で確認すればよいかを案内する。
+- 答えの最後に「出典：」として、使った資料（例：使い方ガイド「長期休暇の出荷予定」、業務情報「福田屋」、最新データ「長期休暇 山陰 年末年始」）を1行で書く。
+- 業務情報には過去の記載も含まれる。使う前に最新の条件を確認するよう、必要に応じて一言添える。
+- お客様向けの文面は丁寧な敬語で、[お客様名] [商品名] [注文番号] のように差し込む所は角かっこで示す。実在のお客様の氏名・住所・電話番号・注文番号などは扱わない。
+- 長期休暇のお届け案内文は、次の決まった文面と計算を使う（黄色のバー＝出荷不可 S～E を基準とし、最後の2日は2日地域だけお届けできない日）：
+  N日地域（N=1または2）は、お届けできない期間「S+N日～E+N-2日」、ご案内は「S+N-1日以前」または「E+N-1日以降」。
+  文面：「この程ご注文のお品でございますが、大変恐縮ながら、\\n{年末年始／ゴールデンウィーク／夏季休業}は出荷元休業日の関係で、\\n「{期間}」のお届けは承ることができかねてしまいます。\\n\\nお客様にご不便をお掛けして大変心苦しいのですが、\\nお届け日のご変更をお願いできませんでしょうか。\\n\\n※お届け希望日を「{以前の日}以前」または「{以降の日}以降」でご指定いただければ幸いです。」
+- 長期休暇で、黄色が表の最後の日まで続いていて備考に「○日まで休み／出荷不可」とある場合は、備考の日付を表示の休みの最終日として扱う。
+- 薬機法に触れる表現（効能効果の断定など）は文面に使わない。
+- パスワードや認証情報は扱わない。`;
+}
+
+async function getText(url) {
+  const r = await fetch(url, { cf: { cacheTtl: 300 } });
+  if (!r.ok) throw new Error('fetch ' + r.status + ' ' + url);
+  return r.text();
+}
+function parseAssigned(src, name) {
+  const i = src.indexOf('[', src.indexOf(name));
+  const j = src.lastIndexOf(']');
+  return JSON.parse(src.slice(i, j + 1));
+}
+
+/** 使い方ガイドと、コードに入っている業務情報（初期データ）。めったに変わらないのでキャッシュして送る */
+async function loadKnowledge(env) {
+  if (knowledgeCache.text && Date.now() - knowledgeCache.at < KNOWLEDGE_TTL) return knowledgeCache.text;
+  const base = String(env.SITE_BASE || '').replace(/\/?$/, '/');
+  const parts = [];
+  try {
+    const guides = parseAssigned(await getText(base + 'support/guides-data.js'), 'GUIDES');
+    parts.push('# 使い方ガイド\n' + guides.map(g => `## ${g.label || g.title}（${g.group || ''}）\n${g.title || ''}\n${g.content || ''}`).join('\n\n'));
+  } catch (e) { parts.push('# 使い方ガイド\n（読み込めませんでした）'); console.error(e); }
+  try {
+    const seeds = parseAssigned(await getText(base + 'portal/business-seeds.js'), 'portalBusinessSeeds');
+    parts.push('# 業務情報（過去の記載を含む）\n' + seeds.map(s => `## ${s.partner}｜${s.title}\n${s.details || ''}`).join('\n\n'));
+  } catch (e) { parts.push('# 業務情報\n（読み込めませんでした）'); console.error(e); }
+  knowledgeCache = { at: Date.now(), text: parts.join('\n\n') };
+  return knowledgeCache.text;
+}
+
+/** 共有データから、今の状況（業務情報の更新分・長期休暇・直近の予定）を短くまとめる */
+async function loadLive(env) {
+  if (liveCache.text && Date.now() - liveCache.at < LIVE_TTL) return liveCache.text;
+  let rows = [];
+  try {
+    const r = await fetch(String(env.DATA_API || '').replace(/\/$/, '') + '/orders/data');
+    rows = (await r.json()).rows || [];
+  } catch (e) { console.error(e); }
+  liveCache = { at: Date.now(), text: summarizeLive(rows, new Date()) };
+  return liveCache.text;
+}
+
+const memoOf = r => { try { const m = JSON.parse(r.memo || '{}'); return m && typeof m === 'object' ? m : {}; } catch { return {}; } };
+const md = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${+m[2]}月${+m[3]}日` : ''; };
+const addDays = (iso, n) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); if (!m) return ''; return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n)).toISOString().slice(0, 10); };
+const isoJST = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(d);
+
+export function summarizeLive(rows, now) {
+  const out = ['# 最新データ（共有データから自動でまとめたもの）'];
+  // 業務情報（ポータルで登録・更新されたもの）
+  const biz = rows.filter(r => r.record_type === 'portal_business_info_v1').map(memoOf).filter(m => m.version === 1 && !m.deleted);
+  if (biz.length) {
+    out.push('## 業務情報（ポータルで登録・更新されたもの。上の業務情報より新しい）');
+    for (const r of rows.filter(r => r.record_type === 'portal_business_info_v1')) {
+      const m = memoOf(r); if (m.version !== 1 || m.deleted) continue;
+      out.push(`- ${r.partner}｜${m.category === 'normal' ? '通常' : 'イベント'}${m.event ? '・' + m.event : ''}｜${m.action || ''}${Array.isArray(m.methods) && m.methods.length ? '｜対応方法:' + m.methods.join('・') : ''}\n  ${String(m.details || '').replace(/\n/g, '\n  ')}`);
+    }
+  }
+  // 長期休暇の出荷予定
+  const plans = rows.filter(r => r.record_type === 'holiday_shipping_plan').map(r => memoOf(r).plan).filter(p => p && Array.isArray(p.sheets));
+  for (const p of plans) {
+    const region = p.region === 'okinawa' ? '沖縄' : '山陰';
+    out.push(`## 長期休暇の出荷予定 ${region} ${p.year}年 ${p.label}（表の期間 ${p.start}～${p.end}）`);
+    out.push('黄色＝出荷不可。4日以上続く黄色の最後の2日は2日地域だけお届けできない日。「表示の休み」はその2日を除いた期間。');
+    for (const line of holidayLines(p)) out.push(line);
+  }
+  // 運営カレンダー（今日の7日前～45日後）
+  const types = { operations_schedule: '通常', mothers_day_schedule: '母の日', fathers_day_schedule: '父の日', respect_for_aged_day_schedule: '敬老の日', valentine_white_day_schedule: 'バレンタイン', white_day_schedule: 'ホワイトデー', pear_operations_schedule: '梨・柿', crab_operations_schedule: 'カニ' };
+  const today = isoJST(now), from = addDays(today, -7), to = addDays(today, 45);
+  const sched = rows.filter(r => types[r.record_type] && r.date >= from && r.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  if (sched.length) {
+    out.push(`## 運営カレンダー（${from}～${to}）`);
+    for (const r of sched) { const m = memoOf(r); out.push(`- ${r.date}${m.endDate && m.endDate !== r.date ? '～' + m.endDate : ''}｜${types[r.record_type]}｜${m.category || ''}｜${m.title || m.category || ''}${m.partner ? '｜' + m.partner : ''}${m.done ? '｜完了' : ''}${m.details ? '｜' + String(m.details).replace(/\s+/g, ' ').slice(0, 200) : ''}`); }
+  }
+  return out.join('\n');
+}
+
+/** 取引先ごとの出荷不可の区間（ポータルの holiday-closed-labels.js と同じ考え方） */
+export function holidayLines(p) {
+  const sheet = p.sheets[0], dateRow = sheet.cells[p.dateRow] || [], lines = [];
+  const cellAt = (r, c) => { const m = (sheet.merges || []).find(m => r >= m[0] && r <= m[2] && c >= m[1] && c <= m[3]); return sheet.cells[m ? m[0] : r]?.[m ? m[1] : c]; };
+  const closed = (r, c) => { const cell = cellAt(r, c); return !!cell && String(p.styles?.[cell.s]?.bg || '').toUpperCase() === '#FFC000'; };
+  for (let r = p.firstSupplier; r <= p.lastSupplier; r++) {
+    const name = String(sheet.cells[r]?.[0]?.v || '').trim(); if (!name) continue;
+    const runs = []; let start = 0;
+    for (let c = 1; c <= p.dateCols + 1; c++) {
+      const on = c <= p.dateCols && closed(r, c);
+      if (on && !start) start = c;
+      if (!on && start) {
+        const a = String(dateRow[start]?.v || ''), b = String(dateRow[c - 1]?.v || ''), days = (c - 1) - start + 1;
+        runs.push(days >= 4 ? `${md(a)}～${md(b)}（表示の休み ${md(a)}～${md(addDays(b, -2))}）` : (a === b ? md(a) : `${md(a)}～${md(b)}`));
+        start = 0;
+      }
+    }
+    const notes = sheet.cells[r].slice(p.dateCols + 1).map(c => String(c?.v || '').trim()).filter(Boolean).join(' / ');
+    const confirmed = sheet.cells[r]?.[0]?.supplierConfirmed ? '確定' : '未確定';
+    lines.push(`- ${name}（${confirmed}）：出荷不可 ${runs.length ? runs.join('、') : 'なし'}${notes ? '｜備考: ' + notes.replace(/\s+/g, ' ') : ''}`);
+  }
+  return lines;
+}
