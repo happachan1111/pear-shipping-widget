@@ -1,7 +1,7 @@
 'use strict';
 /* 長期休暇の出荷予定：出荷不可（黄色 #FFC000）のバーに関する表示を、表の描画後（shipping-grid-drawn）に重ねる。
    ・連続4日以上のバーの中に「12月29日～1月5日」と期間を表示
-   ・連続4日以上のバーの後ろ2日に、2日地域用の色を付ける（2日地域はお届けが2日遅れるため）
+   ・連続4日以上のバーの最後の2日に、2日地域のお届け不可を示す色を重ねる（黄色が基準）
    ・取引先名の横の「✉」から、お客様向けの案内文（1日地域／2日地域）を日付入りでコピー
    表の描画処理（holiday-shipping.js）とデータには手を入れない。重ねる要素はクリックを下のマスへ通す。 */
 (()=>{
@@ -43,10 +43,11 @@
     if(on&&!start)start=c;
     if(!on&&start){
      const end=c-1,from=String(dateRow[start]?.v||'');let to=String(dateRow[end]?.v||''),noteExtended=false;
-     // 黄色のバー＝実際の休み。表の最終日まで続くときは、備考の「○日まで休み」をその最終日として使う
-     if(end===plan.dateCols){const until=noteUntil(rowNotes(plan,r),to);if(until&&until>to&&daysBetween(to,until)<=31){to=until;noteExtended=true}}
-     const days=daysBetween(from,to)+1;
-     if(days>=minDays)runs.push({r,start,end,days,from,to,twoDayTo:addDays(to,TWO_DAY),noteExtended,label:md(from)+'～'+md(to)});
+     // 黄色のバーが基準。最後の2日は2日地域だけに影響する日で、表示する休みはその手前まで。
+     // 表の最終日まで続くときは、備考の「○日まで休み」を表示する休みの最終日とみなし、黄色の終わりをその2日後まで伸ばす
+     if(end===plan.dateCols){const until=noteUntil(rowNotes(plan,r),to);if(until&&addDays(until,TWO_DAY)>to&&daysBetween(to,until)<=31){to=addDays(until,TWO_DAY);noteExtended=true}}
+     const days=daysBetween(from,to)+1,closeTo=days>=MIN_DAYS?addDays(to,-TWO_DAY):to;
+     if(days>=minDays)runs.push({r,start,end,days,from,to,closeTo,noteExtended,label:md(from)+'～'+md(closeTo)});
      start=0;
     }
    }
@@ -54,11 +55,11 @@
   return runs;
  }
 
- /** お客様向けの案内文（出荷不可 S～E、N日地域）。
-     お届けできない期間は S+N ～ E+N、ご案内は「S+N-1 以前」「E+N+1 以降」。
-     例（カナール 12/30～1/2）：1日地域 12/31～1/3・12/30以前・1/4以降／2日地域 1/1～1/4・12/31以前・1/5以降 */
+ /** お客様向けの案内文。黄色のバー S～E（最後の2日は2日地域だけに影響する日）を基準に、N日地域は
+     お届け不可 S+N ～ E+N-2、ご案内は「S+N-1 以前」「E+N-1 以降」。
+     例（カナール 黄色12/30～1/4）：1日地域 12/31～1/3・12/30以前・1/4以降／2日地域 1/1～1/4・12/31以前・1/5以降 */
  function mailText(plan,run,transitDays){
-  const from=addDays(run.from,transitDays),to=addDays(run.to,transitDays),before=addDays(run.from,transitDays-1),after=addDays(run.to,transitDays+1);
+  const from=addDays(run.from,transitDays),to=addDays(run.to,transitDays-2),before=addDays(run.from,transitDays-1),after=addDays(run.to,transitDays-1);
   // 文面での呼び方（表の種類ごと）。お盆の表は「夏季休業」と案内する
   const season=({gw:'ゴールデンウィーク',obon:'夏季休業',yearend:'年末年始'})[plan?.kind]||String(plan?.label||'長期休暇');
   if(!from||!to||from>to)return ''; // 短い休みで、この地域のお届けに影響がない
@@ -87,7 +88,7 @@
  function ensureLegend(){
   const base=document.getElementById('closureLegend');
   if(!base||document.getElementById('twoDayLegend'))return;
-  const s=document.createElement('span');s.id='twoDayLegend';s.innerHTML='<i class="twoDaySwatch"></i> 2日地域のみ影響（黄色のバーの後ろ2日）';
+  const s=document.createElement('span');s.id='twoDayLegend';s.innerHTML='<i class="twoDaySwatch"></i> 2日地域のお届け不可（後半2日）';
   base.after(s);
  }
 
@@ -107,9 +108,9 @@
   }
   const tables=[...grid.querySelectorAll('table.weekTable')];
   for(const run of closedRuns(plan)){
-   const dateRow=plan.sheets[0].cells[plan.dateRow]||[],after=new Set([addDays(run.to,1),addDays(run.to,2)]);
-   const twoDay=[];for(let c=1;c<=plan.dateCols;c++)if(after.has(String(dateRow[c]?.v||'')))twoDay.push(c);
-   const all=[];for(let c=run.start;c<=run.end;c++)all.push(c);
+   const dateRow=plan.sheets[0].cells[plan.dateRow]||[],last=new Set([addDays(run.to,-1),run.to]);
+   const twoDay=[];for(let c=run.start;c<=run.end;c++)if(last.has(String(dateRow[c]?.v||'')))twoDay.push(c);
+   const all=[];for(let c=run.start;c<=run.end;c++)if(!twoDay.includes(c))all.push(c);
    for(const table of tables){
     overlay(grid,table,run.r,twoDay,'twoDayZone');
     if(run.label.includes('月'))overlay(grid,table,run.r,all,'closedRunLabel',run.label);
@@ -138,7 +139,7 @@
   }
   const t1=mailText(plan,run,1),t2=mailText(plan,run,2);
   dialog.innerHTML='<div class="mailCopyHead"><h2 id="mailCopyTitle">'+esc(supplier)+'：お届け日のご案内</h2><button type="button" data-mail-close aria-label="閉じる">×</button></div>'
-   +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.to))+'（2日地域のお届けは'+esc(md(addDays(run.to,TWO_DAY)))+'まで影響）'+(run.noteExtended?'・終わりの日は備考から':'')+'（'+esc(plan.label||'')+'）。カレンダーの出荷不可から自動で作っています。お客様の地域に合わせて選んでください。</p>'
+   +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.closeTo))+(run.closeTo!==run.to?'（2日地域は'+esc(md(run.to))+'まで）':'')+(run.noteExtended?'・終わりの日は備考から':'')+'（'+esc(plan.label||'')+'）。カレンダーの出荷不可から自動で作っています。お客様の地域に合わせて選んでください。</p>'
    +'<div class="mailCopyOptions">'
    +['1','2'].map(k=>{const t=k==='1'?t1:t2;return '<section><div class="mailCopyRow"><strong>'+k+'日地域</strong><button type="button" class="primary" data-mail-copy="'+k+'"'+(t?'':' disabled')+'>コピー</button></div>'+(t?'<textarea readonly rows="9" data-mail-text="'+k+'">'+esc(t)+'</textarea>':'<p class="mailCopyNone">この休みの長さでは、'+k+'日地域のお届けに影響がないため、ご案内は不要です。</p>')+'</section>'}).join('')
    +'</div><p id="mailCopyStatus" class="mailCopyStatus" role="status"></p>';
