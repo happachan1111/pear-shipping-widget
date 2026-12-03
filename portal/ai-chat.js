@@ -39,7 +39,7 @@
  dialog.innerHTML=`<div class="aiHead"><h2 id="aiTitle"><span class="aiAvatar"></span><span class="aiName"></span><span class="aiRare" hidden>レア！</span></h2><div class="aiHeadActions"><button type="button" class="aiReset">新しい会話</button><button type="button" class="aiClose" aria-label="閉じる">×</button></div></div>
  <p class="aiQuota" aria-live="polite"></p><p class="aiNote">使い方・取引先の対応・お客様への文面づくりを手伝います。<strong>回答は必ず元の画面で確認してから</strong>使ってください。お客様の氏名・住所・電話番号・注文番号などは入力しないでください。</p>
  <div class="aiLog" role="log" aria-live="polite"></div>
- <div class="aiChips"><button type="button" data-q="長期休暇の出荷予定の使い方を教えて">使い方</button><button type="button" data-q="福田屋のキャンセル対応を教えて">取引先の対応</button><button type="button" data-q="年末年始のお届けができないことを伝えるお客様向けメールの下書きを作って">お客様への文面</button></div>
+ <div class="aiChips"><button type="button" data-t="○○の使い方を教えて！">使い方</button><button type="button" data-t="○○の○○の対応方法教えて">取引先の対応</button><button type="button" data-t="&quot;お問い合わせ内容：○○・対応：○○&quot;これでメールの文面を作って！">お客様への文面</button></div><p class="aiChipHelp" hidden>「○○」を書きかえて送信してください（Tabキーで次の「○○」へ）</p>
  <form class="aiForm"><textarea class="aiInput" rows="2" maxlength="2000" placeholder="質問を入力（Enterで送信、Shift+Enterで改行）" aria-label="質問"></textarea><button type="submit" class="aiSend">送信</button></form>
  <form class="aiPassForm" hidden><label>合言葉<input type="password" class="aiPass" autocomplete="off" required></label><button type="submit">はじめる</button><p class="aiPassNote">社内で共有している合言葉を入力してください。このブラウザに保存されます。</p></form>`;
  document.body.appendChild(dialog);
@@ -53,7 +53,7 @@
   if(role==='assistant'&&!opts.error&&!opts.thinking&&!opts.noCopy){const b=document.createElement('button');b.type='button';b.className='aiCopy';b.textContent='コピー';b.onclick=()=>{navigator.clipboard?.writeText(text).then(()=>{b.textContent='コピーしました';setTimeout(()=>b.textContent='コピー',1500)}).catch(()=>{b.textContent='コピーできませんでした'})};el.appendChild(b)}
   log.appendChild(el);log.scrollTop=log.scrollHeight;return el;
  }
- function showPass(on){passForm.hidden=!on;form.hidden=on;$('.aiChips').hidden=on;if(on)setTimeout(()=>$('.aiPass').focus(),0)}
+ function showPass(on){passForm.hidden=!on;form.hidden=on;$('.aiChips').hidden=on;if(on)$('.aiChipHelp').hidden=true;if(on)setTimeout(()=>$('.aiPass').focus(),0)}
  function greet(){pick();history=[];dialog.classList.toggle('rare',!!who.rare);$('#aiTitle .aiAvatar').innerHTML=face(who.id);$('.aiName').textContent=who.name;$('.aiRare').hidden=!who.rare;input.placeholder=who.name+'に質問（Enterで送信、Shift+Enterで改行）';log.innerHTML='';const g=add('assistant',who.greet,{noCopy:true});g.classList.add('aiHello');const body=document.createElement('div');body.className='aiHelloBody';body.innerHTML='<img class="aiFull" src="'+IMG+who.id+'-full.webp" alt="'+esc(who.name)+'（'+who.area+'）">';body.appendChild(g.querySelector('.aiBubble'));g.appendChild(body);if(who.rare)g.querySelector('.aiWho').insertAdjacentHTML('beforeend','<span class="aiRareBig">レア！ふーたが来てくれた</span>')}
 
  async function ask(q){
@@ -76,10 +76,17 @@
   finally{busy=false;send.disabled=false;input.focus()}
  }
 
- launcher.onclick=()=>{if(!history.length)greet();showPass(!getPass());dialog.showModal();if(getPass())input.focus()};
+ // パソコンでは画面をふさがない横のパネルで開く（作業しながら聞ける）。スマホは全面で開く
+ const wide=()=>matchMedia('(min-width:901px)').matches;
+ launcher.onclick=()=>{if(dialog.open){dialog.close();return}if(!history.length)greet();showPass(!getPass());wide()?dialog.show():dialog.showModal();dialog.classList.toggle('aiPanel',!dialog.matches(':modal'));if(getPass())input.focus()};
  $('.aiClose').onclick=()=>dialog.close();
  $('.aiReset').onclick=()=>{greet();input.focus()};
- dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();const c=e.target.closest('[data-q]');if(c)ask(c.dataset.q)});
+ dialog.addEventListener('click',e=>{if(e.target===dialog&&dialog.matches(':modal'))dialog.close();const c=e.target.closest('[data-q]');if(c)ask(c.dataset.q);const t=e.target.closest('[data-t]');if(t)useTemplate(t.dataset.t)});
+ // 決まった聞き方を質問欄に入れて、最初の「○○」を選んだ状態にする
+ function nextBlank(from=0){const i=input.value.indexOf('○○',from);if(i<0)return false;input.focus();input.setSelectionRange(i,i+2);return true}
+ function useTemplate(t){input.value=t;$('.aiChipHelp').hidden=false;nextBlank(0)}
+ input.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.shiftKey&&input.value.includes('○○')){const from=input.selectionEnd;if(nextBlank(from)||nextBlank(0))e.preventDefault()}});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog.open&&!dialog.matches(':modal'))dialog.close()});
  form.onsubmit=e=>{e.preventDefault();ask(input.value)};
  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask(input.value)}});
  passForm.onsubmit=e=>{e.preventDefault();const v=$('.aiPass').value.trim();if(!v)return;setPass(v);$('.aiPass').value='';showPass(false);input.focus()};
