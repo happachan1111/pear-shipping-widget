@@ -1,59 +1,64 @@
 # ポータルAI（Cloudflare Worker）の設定手順
 
 ポータルの「AIに聞く」から届いた質問に、使い方ガイド・業務情報・最新の共有データ（長期休暇・運営カレンダー・業務情報の更新分）を添えて、AIが答えます。
-AIは **Claude（Anthropic）** と **ChatGPT（OpenAI）** のどちらでも使えます。設定の `AI_PROVIDER` で切り替えます。
+AIは標準で **Cloudflare Workers AI の無料枠** を使います。APIキーを入れれば **Claude** や **ChatGPT** にも切り替えられます（`AI_PROVIDER` で明示も可）。
 
-## 1. AIのAPIキーを用意する（ChatGPT を使う場合）
-1. OpenAI の Platform（platform.openai.com）に、会社のアカウントでログインします。ChatGPT のビジネスプランとは、別の申し込み・別の請求です。
-2. 「Billing」でクレジットを購入します（前払い）。使うたびに残高から減り、残高がなくなるとAIは止まります。
-3. **購入時の「Use auto-reload（自動チャージ）」は必ずオフにしてください。** 最初からオンになっています。オフにすれば、買った額がそのまま上限になります。
-4. 「API keys」でキーを作り、控えます（あとで Worker のシークレットに入れます）。
-5. 使うモデル名を、OpenAI の管理画面（Models）で確認して控えます。
+## 1. Worker を作る（無料枠で使う：標準）
+Cloudflare Workers AI の無料枠（1日 10,000 Neurons）を使います。**新しい契約・APIキー・支払いの登録は要りません。** 無料枠を使い切るとその日は止まるだけで、請求は来ません。
 
-Claude を使う場合は、Anthropic の Console（console.anthropic.com）で同じように支払い設定とAPIキーを用意し、`AI_PROVIDER` を `anthropic` にします。
-
-## 2. Worker を作る
 1. Cloudflare のダッシュボード →「Workers & Pages」→「作成」→「Worker を作成」
-2. 名前を **`portal-ai`** にして作成します。ポータルは `https://portal-ai.sasaki-8ef.workers.dev` を呼びます。別の名前にした場合は、`portal/ai-chat.js` の先頭の URL も合わせてください。
+2. 名前を **`portal-ai`** にして作成します。ポータルは `https://portal-ai.sasaki-8ef.workers.dev` を呼びます。
 3. 「コードを編集」で、このフォルダの `worker.js` の中身をすべて貼り付けて「デプロイ」します。
 
+## 2. つなぐもの（Worker →「設定」→「バインディング」）
+| 種類 | 変数名 | 選ぶもの |
+| --- | --- | --- |
+| Workers AI | `AI` | （選ぶものはありません） |
+| D1 データベース | `DB` | `pear_deadline_db` |
+
+- D1 は質問の回数を数えるために使います。新しい表 `portal_ai_usage` を作るだけで、ポータルの既存のデータには触れません。
+
 ## 3. 設定（Worker →「設定」→「変数とシークレット」）
-| 名前 | 種類 | 値の例 |
+必須は合言葉だけです。
+| 名前 | 種類 | 値 |
 | --- | --- | --- |
 | `PORTAL_AI_PASSCODE` | シークレット | 社内で共有する合言葉（推測されにくいもの） |
-| `ALLOWED_ORIGINS` | テキスト | `https://happachan1111.github.io,https://pear-shipping-preview.pages.dev` |
-| `SITE_BASE` | テキスト | `https://happachan1111.github.io/pear-shipping-widget/` |
-| `DATA_API` | テキスト | `https://flat-disk-51b0.sasaki-8ef.workers.dev` |
-| `AI_PROVIDER` | テキスト | `openai`（ChatGPT）または `anthropic`（Claude） |
-| `ANTHROPIC_API_KEY` | シークレット | Claude を使う場合のAPIキー |
-| `OPENAI_API_KEY` | シークレット | ChatGPT を使う場合のAPIキー |
-| `MODEL` | テキスト | Claude は省略可（`claude-sonnet-5-5`）。ChatGPT は必須（使うモデル名） |
-| `MONTHLY_LIMIT` | テキスト | 1か月に答える質問の上限（回）。例：`300`。省略時は300 |
 
-Cloudflare Pages のプレビューなど、別の URL でも使う場合は `ALLOWED_ORIGINS` に追加してください。
+必要なときだけ追加するもの：
+| 名前 | 種類 | 値・省略時 |
+| --- | --- | --- |
+| `DAILY_LIMIT` | テキスト | 無料枠で1日に答える回数の上限。省略時 `20` |
+| `MODEL` | テキスト | 省略時 `@cf/google/gemma-4-26b-a4b-it`（無料プランで使える・日本語が得意） |
+| `ALLOWED_ORIGINS` | テキスト | 呼び出しを許可するサイト。省略時 GitHub Pages と `pear-shipping-preview.pages.dev` |
+| `SITE_BASE` / `DATA_API` | テキスト | 省略時は今のポータルと共有データの場所 |
 
-### 月の上限を数えるためのデータベースをつなぐ
-Worker →「設定」→「バインディング」→「D1 データベース」で、変数名 **`DB`**、データベース **`pear_deadline_db`** を追加します。
-- 今月の質問回数を、新しい表 `portal_ai_usage` に記録します。ポータルの既存のデータには触れません。
-- `MONTHLY_LIMIT` の回数に達すると、その月は「今月の上限に達しました」と表示して、AIに送らずに止めます。翌月1日（日本時間）に戻ります。
-- つながっていない場合は回数の上限が効きません。API の残高と、1時間あたりの制限だけが効きます。
+### 無料枠のめやす
+- 1回の質問で、使い方ガイド・業務情報・最新データ（約4万字）を一緒に送ります。Gemma 4 だと1回あたり約400〜500 Neurons なので、**1日20回前後**が無料枠に収まる目安です（`DAILY_LIMIT` の初期値20はこのため）。
+- 上限は日本時間の**朝9時**（Cloudflare の無料枠が戻る時刻）に戻ります。画面に「今日の残り◯回」と表示されます。
+
+## Claude・ChatGPT に切り替える場合（有料・あとから）
+回数や文面の質が足りなくなったら、APIキーを入れるだけで切り替わります（ふーか・ふーたの見た目や話し方はそのまま）。
+- **Claude**：Claude Console（platform.claude.com）でクレジットを前払いで購入（最低 $5・自動チャージはオフ）し、APIキーをシークレット `ANTHROPIC_API_KEY` に入れます。Claude Max・Ultra・Team プランなら、毎月のAPIクレジットを Console にひもづけて使えます。費用のめやすは Sonnet 5.5 で月300回でも数百円〜2,000円程度です。
+- **ChatGPT**：OpenAI Platform でクレジットを前払い（自動チャージはオフ）し、`OPENAI_API_KEY` と `MODEL` を入れます。ChatGPT Plus・Business の契約とは別です。
+- 有料のAPIでは、回数の上限は1か月ごと（`MONTHLY_LIMIT`、省略時300）になります。
 
 ## 4. 動作確認
 ポータルの右下の「AIに聞く」を押し、合言葉を入れて「カナールの年末年始は？」などと聞きます。
 - 「合言葉が違います」→ `PORTAL_AI_PASSCODE` と入力した合言葉を確認
 - 「このサイトからは利用できません」→ `ALLOWED_ORIGINS` に今のサイトの URL があるか確認
-- 「AIの設定がまだです」→ APIキー（と ChatGPT の場合は `MODEL`）を確認
+- 「AIの設定がまだです」→ バインディング `AI` がつながっているか確認
+- 「今日のAIの無料枠を使い切りました」→ 翌朝9時まで待つか、Claude などに切り替え
 
-## 費用の上限（二重の安全策）
-1. **API側**：前払いのクレジットだけを使い、自動チャージはオフにします。残高を超えて請求されることはありません。
-2. **ポータル側**：`MONTHLY_LIMIT` で月の質問回数を制限します。画面に「今月の残り◯回」と表示されます。
+## 費用の上限
+1. **無料枠**：支払い方法を登録していなければ、無料枠を超えても請求は来ません（その日は止まるだけ）。
+2. **ポータル側**：`DAILY_LIMIT`（有料のAPIなら `MONTHLY_LIMIT`）で質問回数を制限します。
 3. 1時間に40回を超えると、一時的に止まります。
 
 ## 安全のために
 - APIキーは Worker のシークレットにだけ置きます。リポジトリ（公開）や画面には書かないでください。
 - 今のポータルはログインなしで開けるため、合言葉はあくまで簡易的な鍵です。より安全にするには、Cloudflare Access で社員のメールアドレスだけが入れるようにしてください。
 - AIの回答は、元の画面（業務情報・長期休暇の表など）で確認してから使ってください。お客様の個人情報は入力しないでください。
-- 費用を抑えるため、Claude では変わらない資料（使い方ガイド・業務情報）にプロンプトキャッシュを使っています。
+- Claude に切り替えた場合は、変わらない資料（使い方ガイド・業務情報）にプロンプトキャッシュを使って費用を抑えます。
 
 ## キャラクター（ふーか／ふーた）
 

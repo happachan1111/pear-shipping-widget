@@ -67,11 +67,11 @@
    const r=await fetch(API+'/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Portal-Pass':getPass()},body:JSON.stringify({messages:history.slice(-24),page:pageLabel(),character:who.id}),signal:ac.signal}).finally(()=>clearTimeout(t));
    const d=await r.json().catch(()=>({}));
    wait.remove();
-   if(d.error==='monthly_limit')$('.aiQuota').textContent='今月の上限に達しました';
+   if(d.error==='monthly_limit'||d.error==='daily_limit')$('.aiQuota').textContent=(d.period==='day'?'今日':'今月')+'の上限に達しました';
    if(r.status===401){setPass('');history.pop();add('assistant',d.message||'合言葉が違います。',{error:true});showPass(true);return}
    if(!r.ok||!d.answer){history.pop();add('assistant',d.message||('AIに接続できませんでした（'+r.status+'）。'),{error:true});return}
    history.push({role:'assistant',content:d.answer});add('assistant',d.answer);
-   if(typeof d.remaining==='number')$('.aiQuota').textContent='今月の残り '+d.remaining+' 回（上限 '+d.limit+' 回）';
+   if(typeof d.remaining==='number')$('.aiQuota').textContent=(d.period==='day'?'今日':'今月')+'の残り '+d.remaining+' 回（上限 '+d.limit+' 回）';
   }catch(e){wait.remove();history.pop();add('assistant',e?.name==='AbortError'?'AIの返事が60秒以内に届きませんでした。もう一度お試しください。':'AIに接続できませんでした。通信状況を確認してください。',{error:true})}
   finally{busy=false;send.disabled=false;input.focus()}
  }
