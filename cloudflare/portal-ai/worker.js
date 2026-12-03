@@ -1,20 +1,32 @@
 // ティアラムポータルAI（Cloudflare Worker）
-// 画面（portal/ai-chat.js）からの質問を受け、ポータルの使い方ガイド・業務情報・最新の共有データを添えて Claude API に渡す。
-// APIキーはこの Worker の秘密の設定（ANTHROPIC_API_KEY）にだけ置き、画面やリポジトリには出さない。
+// 画面（portal/ai-chat.js）からの質問を受け、ポータルの使い方ガイド・業務情報・最新の共有データを添えてAIに渡す。
+// 標準は Cloudflare Workers AI の無料枠（APIキー不要）。Claude・ChatGPT の APIキーを設定すればそちらに切り替えられる。
+// APIキーはこの Worker の秘密の設定にだけ置き、画面やリポジトリには出さない。
 //
 // 必要な設定（Cloudflare の Worker → 設定 → 変数とシークレット）
 //   PORTAL_AI_PASSCODE  … 社内向けの合言葉（シークレット）。画面で入力した合言葉と一致したときだけ答える
-//   ALLOWED_ORIGINS     … 呼び出しを許可するサイト（カンマ区切り）。例：https://happachan1111.github.io,https://pear-shipping-preview.pages.dev
-//   SITE_BASE           … 使い方ガイドなどを読み込むポータルの場所。例：https://happachan1111.github.io/pear-shipping-widget/
-//   DATA_API            … 共有データの Worker。例：https://flat-disk-51b0.sasaki-8ef.workers.dev
-//   AI_PROVIDER         … 使うAI。anthropic（Claude・省略時）または openai（ChatGPT）
+//   AI（Workers AI のバインド）… 無料枠で使うとき必要。「AI」という名前でつなぐ
+//   DB（D1 のバインド） … 利用回数を数える。pear_deadline_db を「DB」という名前でつなぐ（新しい表 portal_ai_usage を作るだけで既存データには触れない）
+//   ── ここから下は省略可 ──
+//   ALLOWED_ORIGINS     … 呼び出しを許可するサイト（カンマ区切り）。省略時は GitHub Pages と Cloudflare Pages のプレビュー
+//   SITE_BASE           … 使い方ガイドなどを読み込むポータルの場所。省略時 https://happachan1111.github.io/pear-shipping-widget/
+//   DATA_API            … 共有データの Worker。省略時 https://flat-disk-51b0.sasaki-8ef.workers.dev
+//   AI_PROVIDER         … 使うAI。workers（無料枠）／anthropic（Claude）／openai（ChatGPT）。省略時は APIキーがあればそれ、なければ workers
+//   DAILY_LIMIT         … 無料枠で1日に答える質問の上限（回）。省略時 20（無料枠 1日10,000 Neurons に収まる目安）
 //   ANTHROPIC_API_KEY   … AI_PROVIDER=anthropic のとき必要
 //   OPENAI_API_KEY      … AI_PROVIDER=openai のとき必要（シークレット）
-//   MONTHLY_LIMIT       … 1か月に答える質問の上限（回）。省略時 300。0 なら止める
-//   DB（D1 のバインド） … 今月の利用回数を数える。pear_deadline_db を「DB」という名前でつなぐ（新しい表 portal_ai_usage を作るだけで既存データには触れない）
-//   MODEL               … 使うモデル名。anthropic は省略時 claude-sonnet-5-5、openai は必須（OpenAI の管理画面に出ているモデル名）
+//   MONTHLY_LIMIT       … Claude・ChatGPT で1か月に答える質問の上限（回）。省略時 300。0 なら止める
+//   MODEL               … 使うモデル名。workers は省略時 @cf/google/gemma-4-26b-a4b-it、anthropic は省略時 claude-sonnet-5-5、openai は必須
 
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
+const DEFAULT_WORKERS_MODEL = '@cf/google/gemma-4-26b-a4b-it'; // Workers Free で使える・日本語が得意
+const DEFAULT_DAILY_LIMIT = 20;
+const DEFAULTS = {
+  ALLOWED_ORIGINS: 'https://happachan1111.github.io,https://pear-shipping-preview.pages.dev',
+  SITE_BASE: 'https://happachan1111.github.io/pear-shipping-widget/',
+  DATA_API: 'https://flat-disk-51b0.sasaki-8ef.workers.dev'
+};
+const conf = (env, k) => String(env[k] || DEFAULTS[k] || '');
 const MAX_HISTORY = 12;          // 送る会話の往復の上限
 const MAX_QUESTION = 2000;       // 1回の質問の文字数上限
 const RATE_PER_HOUR = 40;
@@ -29,7 +41,7 @@ const hits = new Map();
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
-    const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+    const allowed = conf(env, 'ALLOWED_ORIGINS').split(',').map(s => s.trim()).filter(Boolean);
     const okOrigin = allowed.includes(origin);
     const cors = {
       'Access-Control-Allow-Origin': okOrigin ? origin : 'null',
@@ -44,18 +56,23 @@ export default {
       if (!okOrigin) return json({ error: 'forbidden_origin', message: 'このサイトからは利用できません。' }, cors, 403);
       if (!env.PORTAL_AI_PASSCODE || !sameText(request.headers.get('X-Portal-Pass') || '', env.PORTAL_AI_PASSCODE))
         return json({ error: 'passcode', message: '合言葉が違います。' }, cors, 401);
-      const provider = String(env.AI_PROVIDER || 'anthropic').toLowerCase() === 'openai' ? 'openai' : 'anthropic';
-      if (provider === 'anthropic' ? !env.ANTHROPIC_API_KEY : !(env.OPENAI_API_KEY && env.MODEL))
-        return json({ error: 'not_configured', message: 'AIの設定（APIキー・モデル名）がまだです。' }, cors, 503);
+      const provider = pickProvider(env);
+      if (provider === 'workers' ? !env.AI : provider === 'anthropic' ? !env.ANTHROPIC_API_KEY : !(env.OPENAI_API_KEY && env.MODEL))
+        return json({ error: 'not_configured', message: provider === 'workers' ? 'AIの設定（Workers AI のバインド「AI」）がまだです。' : 'AIの設定（APIキー・モデル名）がまだです。' }, cors, 503);
 
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
       if (!allow(ip)) return json({ error: 'rate', message: '短時間に質問が多すぎます。しばらくしてからお試しください。' }, cors, 429);
 
-      // 今月の上限（D1 で数える）
-      const limit = monthlyLimit(env), month = isoJST(new Date()).slice(0, 7);
-      const used = await usedThisMonth(env, month);
+      // 回数の上限（D1 で数える）。無料枠は1日ごと（UTC 0時＝日本時間 朝9時に戻る）、有料のAPIは1か月ごと
+      const daily = provider === 'workers';
+      const period = daily ? 'day' : 'month';
+      const limit = daily ? countLimit(env.DAILY_LIMIT, DEFAULT_DAILY_LIMIT) : countLimit(env.MONTHLY_LIMIT, DEFAULT_MONTHLY_LIMIT);
+      const key = daily ? 'day:' + new Date().toISOString().slice(0, 10) : isoJST(new Date()).slice(0, 7);
+      const used = await usedThisMonth(env, key);
       if (used !== null && used >= limit)
-        return json({ error: 'monthly_limit', message: `今月のAIの利用上限（${limit}回）に達しました。来月1日に使えるようになります。急ぎの場合は管理者に相談してください。`, remaining: 0, limit }, cors, 429);
+        return json(daily
+          ? { error: 'daily_limit', message: `今日のAIの無料枠（${limit}回）を使い切りました。明日の朝9時にまた使えるようになります。`, remaining: 0, limit, period }
+          : { error: 'monthly_limit', message: `今月のAIの利用上限（${limit}回）に達しました。来月1日に使えるようになります。急ぎの場合は管理者に相談してください。`, remaining: 0, limit, period }, cors, 429);
 
       const body = await request.json().catch(() => null);
       const messages = cleanMessages(body?.messages);
@@ -65,12 +82,15 @@ export default {
       const character = body?.character === 'fuuta' ? 'fuuta' : 'fuuka';
 
       const [knowledge, live] = await Promise.all([loadKnowledge(env), loadLive(env)]);
-      const { answer, usage, status } = provider === 'openai'
-        ? await askOpenAI(env, [rules(page, character), knowledge, live].join('\n\n'), messages)
-        : await askAnthropic(env, rules(page, character), knowledge, live, messages);
+      const { answer, usage, status, quota } = provider === 'workers'
+        ? await askWorkersAI(env, [rules(page, character), knowledge, live].join('\n\n'), messages)
+        : provider === 'openai'
+          ? await askOpenAI(env, [rules(page, character), knowledge, live].join('\n\n'), messages)
+          : await askAnthropic(env, rules(page, character), knowledge, live, messages);
+      if (quota) return json({ error: 'daily_limit', message: '今日のCloudflareの無料枠を使い切りました。明日の朝9時にまた使えるようになります。', remaining: 0, limit, period }, cors, 429);
       if (!answer) return json({ error: 'upstream', message: 'AIからの返事を受け取れませんでした（' + status + '）。少し待ってからお試しください。' }, cors, 502);
-      const after = await addUsage(env, month, usage);
-      return json({ answer, remaining: after === null ? null : Math.max(0, limit - after), limit }, cors);
+      const after = await addUsage(env, key, usage);
+      return json({ answer, remaining: after === null ? null : Math.max(0, limit - after), limit, period }, cors);
     } catch (e) {
       console.error(e);
       return json({ error: 'server', message: 'エラーが発生しました。少し待ってからお試しください。' }, cors, 500);
@@ -101,9 +121,29 @@ async function askOpenAI(env, systemText, messages) {
   return { answer: String(data.choices?.[0]?.message?.content || '').trim(), usage: data.usage, status: res.status };
 }
 
-function monthlyLimit(env) {
-  const n = Number(env.MONTHLY_LIMIT);
-  return Number.isFinite(n) && String(env.MONTHLY_LIMIT ?? '').trim() !== '' ? Math.max(0, Math.floor(n)) : DEFAULT_MONTHLY_LIMIT;
+function pickProvider(env) {
+  const p = String(env.AI_PROVIDER || '').toLowerCase();
+  if (p === 'openai' || p === 'anthropic' || p === 'workers') return p;
+  if (env.ANTHROPIC_API_KEY) return 'anthropic';
+  if (env.OPENAI_API_KEY && env.MODEL) return 'openai';
+  return 'workers';
+}
+function countLimit(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && String(value ?? '').trim() !== '' ? Math.max(0, Math.floor(n)) : fallback;
+}
+/** Cloudflare Workers AI（無料枠 1日10,000 Neurons）。使い切ると AI.run がエラーになるので quota として返す */
+async function askWorkersAI(env, systemText, messages) {
+  try {
+    const data = await env.AI.run(env.MODEL || DEFAULT_WORKERS_MODEL, { messages: [{ role: 'system', content: systemText }, ...messages], max_tokens: 1200, temperature: 0.3 });
+    const answer = String(data?.response ?? data?.choices?.[0]?.message?.content ?? '').trim();
+    return { answer, usage: data?.usage, status: answer ? 200 : 502 };
+  } catch (e) {
+    const msg = String(e?.message || e);
+    console.error('workers ai error', msg.slice(0, 500));
+    const quota = /neuron|allocation|quota|limit|4006|3036|daily/i.test(msg);
+    return { answer: '', status: quota ? 429 : 502, quota };
+  }
 }
 const USAGE_TABLE = 'CREATE TABLE IF NOT EXISTS portal_ai_usage (month TEXT PRIMARY KEY, requests INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)';
 /** 今月の質問回数。DB がつながっていなければ null（回数の上限なし。API側の残高と1時間あたりの制限だけが効く） */
@@ -201,7 +241,7 @@ function parseAssigned(src, name) {
 /** 使い方ガイドと、コードに入っている業務情報（初期データ）。めったに変わらないのでキャッシュして送る */
 async function loadKnowledge(env) {
   if (knowledgeCache.text && Date.now() - knowledgeCache.at < KNOWLEDGE_TTL) return knowledgeCache.text;
-  const base = String(env.SITE_BASE || '').replace(/\/?$/, '/');
+  const base = conf(env, 'SITE_BASE').replace(/\/?$/, '/');
   const parts = [];
   try {
     const guides = parseAssigned(await getText(base + 'support/guides-data.js'), 'GUIDES');
@@ -220,7 +260,7 @@ async function loadLive(env) {
   if (liveCache.text && Date.now() - liveCache.at < LIVE_TTL) return liveCache.text;
   let rows = [];
   try {
-    const r = await fetch(String(env.DATA_API || '').replace(/\/$/, '') + '/orders/data');
+    const r = await fetch(conf(env, 'DATA_API').replace(/\/$/, '') + '/orders/data');
     rows = (await r.json()).rows || [];
   } catch (e) { console.error(e); }
   liveCache = { at: Date.now(), text: summarizeLive(rows, new Date()) };
