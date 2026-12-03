@@ -82,13 +82,13 @@ export default {
       const character = body?.character === 'fuuta' ? 'fuuta' : 'fuuka';
 
       const [knowledge, live] = await Promise.all([loadKnowledge(env), loadLive(env)]);
-      const { answer, usage, status, quota } = provider === 'workers'
+      const { answer, usage, status, quota, detail } = provider === 'workers'
         ? await askWorkersAI(env, [rules(page, character), knowledge, live].join('\n\n'), messages)
         : provider === 'openai'
           ? await askOpenAI(env, [rules(page, character), knowledge, live].join('\n\n'), messages)
           : await askAnthropic(env, rules(page, character), knowledge, live, messages);
       if (quota) return json({ error: 'daily_limit', message: '今日のCloudflareの無料枠を使い切りました。明日の朝9時にまた使えるようになります。', remaining: 0, limit, period }, cors, 429);
-      if (!answer) return json({ error: 'upstream', message: 'AIからの返事を受け取れませんでした（' + status + '）。少し待ってからお試しください。' }, cors, 502);
+      if (!answer) return json({ error: 'upstream', message: 'AIからの返事を受け取れませんでした（' + status + '）。少し待ってからお試しください。' + (detail ? '\n［原因：' + detail + '］' : '') }, cors, 502);
       const after = await addUsage(env, key, usage);
       return json({ answer, remaining: after === null ? null : Math.max(0, limit - after), limit, period }, cors);
     } catch (e) {
@@ -132,18 +132,32 @@ function countLimit(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) && String(value ?? '').trim() !== '' ? Math.max(0, Math.floor(n)) : fallback;
 }
-/** Cloudflare Workers AI（無料枠 1日10,000 Neurons）。使い切ると AI.run がエラーになるので quota として返す */
+/** Cloudflare Workers AI（無料枠 1日10,000 Neurons）。使い切ると AI.run がエラーになるので quota として返す。
+    1つ目のモデルが失敗したら、もう1回だけ別のモデル（FALLBACK_MODEL）で試す */
+const FALLBACK_WORKERS_MODEL = '@cf/zai-org/glm-4.7-flash';
+const QUOTA_RE = /neuron|free allocation|daily limit|quota|4006/i;
+function textOf(data) {
+  const pick = v => typeof v === 'string' ? v : Array.isArray(v) ? v.map(x => typeof x === 'string' ? x : x?.text || '').join('') : (v && typeof v === 'object' ? (v.text || v.content || '') : '');
+  return String(pick(data?.response) || pick(data?.choices?.[0]?.message?.content) || pick(data?.output?.[0]?.content) || pick(data?.result?.response) || '').trim();
+}
 async function askWorkersAI(env, systemText, messages) {
-  try {
-    const data = await env.AI.run(env.MODEL || DEFAULT_WORKERS_MODEL, { messages: [{ role: 'system', content: systemText }, ...messages], max_tokens: 1200, temperature: 0.3 });
-    const answer = String(data?.response ?? data?.choices?.[0]?.message?.content ?? '').trim();
-    return { answer, usage: data?.usage, status: answer ? 200 : 502 };
-  } catch (e) {
-    const msg = String(e?.message || e);
-    console.error('workers ai error', msg.slice(0, 500));
-    const quota = /neuron|allocation|quota|limit|4006|3036|daily/i.test(msg);
-    return { answer: '', status: quota ? 429 : 502, quota };
+  const models = [env.MODEL || DEFAULT_WORKERS_MODEL, env.FALLBACK_MODEL || FALLBACK_WORKERS_MODEL].filter((m, i, a) => m && a.indexOf(m) === i);
+  let detail = '';
+  for (const model of models) {
+    try {
+      const data = await env.AI.run(model, { messages: [{ role: 'system', content: systemText }, ...messages], max_tokens: 1200, temperature: 0.3 });
+      const answer = textOf(data);
+      if (answer) return { answer, usage: data?.usage, status: 200 };
+      detail = 'empty response from ' + model + ': ' + JSON.stringify(data).slice(0, 200);
+      console.error('workers ai', detail);
+    } catch (e) {
+      const msg = String(e?.message || e);
+      console.error('workers ai error', model, msg.slice(0, 500));
+      if (QUOTA_RE.test(msg)) return { answer: '', status: 429, quota: true };
+      detail = model.replace('@cf/', '') + ': ' + msg;
+    }
   }
+  return { answer: '', status: 502, detail: detail.slice(0, 160) };
 }
 const USAGE_TABLE = 'CREATE TABLE IF NOT EXISTS portal_ai_usage (month TEXT PRIMARY KEY, requests INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)';
 /** 今月の質問回数。DB がつながっていなければ null（回数の上限なし。API側の残高と1時間あたりの制限だけが効く） */
