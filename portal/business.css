@@ -15,3 +15,8 @@
 .viewerHeading{justify-content:center;text-align:center}
 .categoryTabs{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}
 .categoryTabs .categoryButton{min-width:140px}
+
+/* ポータル内：「＋ 情報を追加」をサポートボタンの左隣（同じ行）に置き、下の内容が隠れないよう余白を取る */
+html.inPortal .floatingAdd{right:232px!important;bottom:13px!important}
+html.inPortal main{padding-bottom:84px}
+@media(max-width:650px){html.inPortal .floatingAdd{right:76px!important;bottom:13px!important;min-width:0}}

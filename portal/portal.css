@@ -50,7 +50,7 @@
 @media(max-width:359px){.eventLaunchLinks{grid-template-columns:1fr}}
 
 /* Reserve a separate support dock so no link or schedule sits under the button. */
-:root{--supportDock:80px}
+:root{--supportDock:64px}
 .app .main{bottom:var(--supportDock)}
 .supportDock{position:fixed;left:var(--side);right:0;bottom:0;height:var(--supportDock);padding:12px 24px;display:flex;align-items:center;justify-content:flex-end;background:var(--canvas);border-top:1px solid var(--line);z-index:22}
 .supportDock .supportLauncher{position:relative}
@@ -93,3 +93,19 @@
 html.ui-common.ui-pending body > #app:not([data-common-ui]){visibility:visible!important;pointer-events:auto!important}
 html.ui-common.ui-pending #commonLoading{display:none!important}
 html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:flex!important}
+
+/* 開いた画面に下部バーがあるときは、ポータル側の帯を確保せず、サポートボタンをそのバーの右端に重ねる（tool-dock.js） */
+.app.toolDock .main{bottom:0}
+.app.toolDock .supportDock{height:var(--toolDock,72px);background:transparent;border-top:0;pointer-events:none}
+.app.toolDock .supportDock .supportLauncher{pointer-events:auto}
+@media(min-width:901px){.supportDock{padding-top:8px;padding-bottom:8px}}
+/* サポートボタンを帯の右端・縦中央に置く。固定表示用の right/bottom が帯の中で効いてずれていたのを打ち消す。
+   shared/ui.css の .supportDock{padding-right:196px}（長期休暇の保存バー用）がポータルの帯にも効いていたので戻す */
+#homeSupportDock{padding-right:24px}
+.supportDock .supportLauncher{right:auto;bottom:auto}
+@media(max-width:900px){#homeSupportDock{padding-right:16px}}
+/* スマホで下部バーと同じ行に並べるときは、サポートボタンを「？」だけの丸いボタンにする */
+@media(max-width:650px){
+ .app.toolDock .supportDock .supportLauncher{width:48px;min-width:48px;height:48px;padding:0;border-radius:50%;gap:0}
+ .app.toolDock .supportDock .supportLauncher>span:not(.supportIcon):not(.supportBadge){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
