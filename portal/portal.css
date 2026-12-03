@@ -113,16 +113,30 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 .supportDock{gap:10px}
 .aiLauncher{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:10px 16px;border:1px solid #c9d8e6;border-radius:24px;background:#fff;color:#235f83;font:700 15px/1.4 inherit;cursor:pointer;pointer-events:auto;box-shadow:0 2px 8px rgb(0 0 0/.08)}
 .aiLauncher:hover{background:#eef5fb}
-.aiIcon{display:inline-flex;width:28px;height:28px;margin:-4px 0}
-.aiIcon svg,.aiAvatar svg{width:100%;height:100%;display:block}
+.aiAvatar{display:inline-flex;flex:none;width:28px;height:28px;border-radius:50%;overflow:hidden;background:#fff;border:1px solid #e6d6e0}
+.aiAvatar img{width:100%;height:100%;object-fit:cover;display:block}
+.aiFaces{display:inline-flex}
+.aiFaces .aiAvatar{width:32px;height:32px;margin:-6px 0}
+.aiFaces .aiAvatar+.aiAvatar{margin-left:-10px}
 .aiLauncher{border-color:#f0c4d2;color:#b2466b}
 .aiLauncher:hover{background:#fff3f7}
+.aiLauncher:hover .aiFaces .aiAvatar:first-child{transform:rotate(-8deg)}
+.aiLauncher:hover .aiFaces .aiAvatar+.aiAvatar{transform:rotate(8deg)}
 .aiHead h2{display:flex;align-items:center;gap:8px}
-.aiHead h2 .aiAvatar{display:inline-flex;width:36px;height:36px}
+.aiHead h2 .aiAvatar{width:36px;height:36px}
 .aiRare{padding:2px 8px;border-radius:10px;background:linear-gradient(90deg,#6fb3e0,#b98ce0);color:#fff;font-size:11px;font-weight:700}
 .aiRare[hidden]{display:none}
 .aiWho{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#b2466b}
-.aiWho .aiAvatar{display:inline-flex;width:24px;height:24px}
+.aiWho .aiAvatar{width:26px;height:26px}
+.aiDialog.rare .aiAvatar{border-color:#c4def0}
+.aiHello{max-width:100%}
+.aiHelloBody{display:flex;align-items:flex-end;gap:10px}
+.aiHello .aiFull{flex:none;width:auto;height:130px;animation:aiPop .5s cubic-bezier(.3,1.6,.5,1)}
+.aiHello .aiBubble{flex:1;min-width:0}
+.aiRareBig{margin-left:4px;padding:2px 10px;border-radius:10px;background:linear-gradient(90deg,#6fb3e0,#b98ce0);color:#fff;font-size:11px;font-weight:700}
+@media (max-width:560px){.aiHello .aiFull{height:90px}}
+@keyframes aiPop{from{transform:translateY(20px) scale(.6);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.aiHello .aiFull{animation:none}}
 .aiDialog .aiMsg.assistant:not(.error) .aiBubble{background:#fff3f7}
 .aiDialog.rare .aiWho{color:#2f77ad}
 .aiDialog.rare .aiMsg.assistant:not(.error) .aiBubble{background:#eef7fd}
@@ -155,8 +169,9 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 .aiPassForm input{flex:1;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px}
 .aiPassNote{flex-basis:100%;margin:0;font-size:12px;color:#6f6c67}
 @media(max-width:650px){
- .aiLauncher{min-height:44px;padding:8px 12px;font-size:13px}
- .app.toolDock .supportDock .aiLauncher{width:48px;height:48px;padding:0;justify-content:center;border-radius:50%}
+ .aiLauncher{min-height:44px;padding:6px 10px;gap:6px;font-size:13px;white-space:nowrap}
+ .aiLauncher .aiFaces .aiAvatar{width:28px;height:28px}
+ .app.toolDock .supportDock .aiLauncher{min-width:48px;height:48px;padding:0 6px;justify-content:center;border-radius:24px}
  .app.toolDock .supportDock .aiLauncher>span:not(.aiIcon){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 }
 .aiQuota{margin:0 16px 6px;font-size:12px;color:#5a6470;text-align:right}
