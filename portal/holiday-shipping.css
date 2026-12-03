@@ -76,3 +76,5 @@
 .mailCopyOptions textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.6;padding:8px 10px;border:1px solid #c8cdd2;border-radius:8px;resize:vertical;background:#fafbfc}
 .mailCopyStatus{min-height:1.5em;margin:10px 0 0;font-size:13px;color:#17633b}
 .mailCopyStatus.error{color:#a12b25}
+.mailCopyNone{margin:0;padding:12px;border:1px dashed #c8cdd2;border-radius:8px;font-size:13px;color:#5a6470;background:#fafbfc}
+.mailCopyRow .primary:disabled{opacity:.4;cursor:default}
