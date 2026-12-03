@@ -10,7 +10,27 @@
  const addDays=(iso,n)=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));if(!m)return '';const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]+n));return d.toISOString().slice(0,10)};
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
- /** 取引先ごとの出荷不可の連続区間。日付は表の日付行（YYYY-MM-DD）から取る */
+ /** 備考の「1月13日まで休み」「13日まで出荷不可」などから日付を読む。月がなければ after 以降で最初のその日 */
+ function noteUntil(text,after){
+  const t=String(text||'').normalize('NFKC');
+  const m=/(?:(\d{1,2})\s*[月\/]\s*)?(\d{1,2})\s*日?\s*(?:\(.\))?\s*まで\s*(?:お?休|出荷不可|出荷停止|発送不可|休業)/.exec(t);
+  if(!m)return '';
+  const day=+m[2],a=/^(\d{4})-(\d{2})-(\d{2})/.exec(after||'');if(!a||day<1||day>31)return '';
+  let y=+a[1],mo=m[1]?+m[1]:+a[2];
+  const iso=(y,mo,d)=>{const x=new Date(Date.UTC(y,mo-1,d));return x.getUTCMonth()===mo-1?x.toISOString().slice(0,10):''};
+  let d=iso(y,mo,day);
+  if(m[1]){if(d&&d<after)d=iso(y+1,mo,day)}else{for(let i=0;i<3&&d&&d<=after;i++){mo++;if(mo>12){mo=1;y++}d=iso(y,mo,day)}}
+  return d||'';
+ }
+ function rowNotes(plan,r){
+  const sheet=plan.sheets[0],out=[];
+  for(let c=plan.dateCols+1;c<(sheet.cells[r]?.length||0);c++){const m=(sheet.merges||[]).find(m=>r>=m[0]&&r<=m[2]&&c>=m[1]&&c<=m[3]);const v=sheet.cells[m?m[0]:r]?.[m?m[1]:c]?.v;if(v)out.push(String(v))}
+  return out.join('\n');
+ }
+ const daysBetween=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000);
+
+ /** 取引先ごとの出荷不可の連続区間。日付は表の日付行（YYYY-MM-DD）から取る。
+     表の最終日まで続く区間は、備考に「○日まで休み」があればその日まで伸ばす */
  function closedRuns(plan,minDays=MIN_DAYS){
   const sheet=plan?.sheets?.[0];if(!sheet||!Array.isArray(sheet.cells))return [];
   const dateRow=sheet.cells[plan.dateRow]||[],runs=[];
@@ -21,7 +41,13 @@
    for(let c=1;c<=plan.dateCols+1;c++){
     const on=c<=plan.dateCols&&closed(r,c);
     if(on&&!start)start=c;
-    if(!on&&start){const end=c-1,from=String(dateRow[start]?.v||''),to=String(dateRow[end]?.v||'');if(end-start+1>=minDays)runs.push({r,start,end,days:end-start+1,from,to,label:md(from)+'～'+md(to)});start=0}
+    if(!on&&start){
+     const end=c-1,from=String(dateRow[start]?.v||'');let to=String(dateRow[end]?.v||''),noteExtended=false;
+     if(end===plan.dateCols){const until=noteUntil(rowNotes(plan,r),to);if(until&&until>to&&daysBetween(to,until)<=31){to=until;noteExtended=true}}
+     const days=daysBetween(from,to)+1;
+     if(days>=minDays)runs.push({r,start,end,days,from,to,noteExtended,label:md(from)+'～'+md(to)});
+     start=0;
+    }
    }
   }
   return runs;
@@ -77,7 +103,8 @@
   }
   const tables=[...grid.querySelectorAll('table.weekTable')];
   for(const run of closedRuns(plan)){
-   const twoDay=[];for(let c=Math.max(run.start,run.end-TWO_DAY+1);c<=run.end;c++)twoDay.push(c);
+   const dateRow=plan.sheets[0].cells[plan.dateRow]||[],last=new Set([addDays(run.to,-1),run.to]);
+   const twoDay=[];for(let c=run.start;c<=run.end;c++)if(last.has(String(dateRow[c]?.v||'')))twoDay.push(c);
    const all=[];for(let c=run.start;c<=run.end;c++)all.push(c);
    for(const table of tables){
     overlay(grid,table,run.r,twoDay,'twoDayZone');
@@ -107,7 +134,7 @@
   }
   const t1=mailText(plan,run,1),t2=mailText(plan,run,2);
   dialog.innerHTML='<div class="mailCopyHead"><h2 id="mailCopyTitle">'+esc(supplier)+'：お届け日のご案内</h2><button type="button" data-mail-close aria-label="閉じる">×</button></div>'
-   +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.to))+'（'+esc(plan.label||'')+'）。カレンダーの出荷不可から自動で作っています。お客様の地域に合わせて選んでください。</p>'
+   +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.to))+(run.noteExtended?'（終わりの日は備考から）':'')+'（'+esc(plan.label||'')+'）。カレンダーの出荷不可から自動で作っています。お客様の地域に合わせて選んでください。</p>'
    +'<div class="mailCopyOptions">'
    +['1','2'].map(k=>'<section><div class="mailCopyRow"><strong>'+k+'日地域</strong><button type="button" class="primary" data-mail-copy="'+k+'">コピー</button></div><textarea readonly rows="9" data-mail-text="'+k+'">'+esc(k==='1'?t1:t2)+'</textarea></section>').join('')
    +'</div><p id="mailCopyStatus" class="mailCopyStatus" role="status"></p>';
@@ -119,4 +146,5 @@
  document.addEventListener('shipping-grid-drawn',()=>requestAnimationFrame(draw));
  window.holidayClosedRuns=closedRuns; // テスト用
  window.holidayMailText=mailText;     // テスト用
+ window.holidayNoteUntil=noteUntil;   // テスト用
 })();
