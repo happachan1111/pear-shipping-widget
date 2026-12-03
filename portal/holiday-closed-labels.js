@@ -1,11 +1,17 @@
 'use strict';
-/* 長期休暇の出荷予定：連続4日以上の出荷不可（黄色 #FFC000）には、バーの上に「12月29日～1月5日」と期間を表示する。
-   表の描画処理（holiday-shipping.js）には手を入れず、描画完了の合図（shipping-grid-drawn）のあとで重ねて表示するだけ。
-   ラベルは pointer-events:none なので、マスのクリック・ドラッグ選択はこれまでどおり動く。 */
+/* 長期休暇の出荷予定：出荷不可（黄色 #FFC000）のバーに関する表示を、表の描画後（shipping-grid-drawn）に重ねる。
+   ・連続4日以上のバーの中に「12月29日～1月5日」と期間を表示
+   ・連続4日以上のバーの最後の2日に、2日地域用の色を重ねる
+   ・取引先名の横の「✉」から、お客様向けの案内文（1日地域／2日地域）を日付入りでコピー
+   表の描画処理（holiday-shipping.js）とデータには手を入れない。重ねる要素はクリックを下のマスへ通す。 */
 (()=>{
- const MIN_DAYS=4,CLOSED='#FFC000';
+ const MIN_DAYS=4,CLOSED='#FFC000',TWO_DAY=2;
  const md=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));return m?Number(m[2])+'月'+Number(m[3])+'日':''};
- function closedRuns(plan){
+ const addDays=(iso,n)=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));if(!m)return '';const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]+n));return d.toISOString().slice(0,10)};
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+ /** 取引先ごとの出荷不可の連続区間。日付は表の日付行（YYYY-MM-DD）から取る */
+ function closedRuns(plan,minDays=MIN_DAYS){
   const sheet=plan?.sheets?.[0];if(!sheet||!Array.isArray(sheet.cells))return [];
   const dateRow=sheet.cells[plan.dateRow]||[],runs=[];
   const cellAt=(r,c)=>{const m=(sheet.merges||[]).find(m=>r>=m[0]&&r<=m[2]&&c>=m[1]&&c<=m[3]);return sheet.cells[m?m[0]:r]?.[m?m[1]:c]};
@@ -15,30 +21,101 @@
    for(let c=1;c<=plan.dateCols+1;c++){
     const on=c<=plan.dateCols&&closed(r,c);
     if(on&&!start)start=c;
-    if(!on&&start){const end=c-1;if(end-start+1>=MIN_DAYS)runs.push({r,start,end,label:md(dateRow[start]?.v)+'～'+md(dateRow[end]?.v)});start=0}
+    if(!on&&start){const end=c-1,from=String(dateRow[start]?.v||''),to=String(dateRow[end]?.v||'');if(end-start+1>=minDays)runs.push({r,start,end,days:end-start+1,from,to,label:md(from)+'～'+md(to)});start=0}
    }
   }
   return runs;
  }
+
+ /** お客様向けの案内文。1日地域は出荷不可の翌日から、2日地域は2日後からお届けできない */
+ function mailText(plan,run,transitDays){
+  const from=addDays(run.from,transitDays),to=addDays(run.to,transitDays),before=addDays(run.from,transitDays-1),after=addDays(run.to,transitDays+1);
+  const season=String(plan?.label||'長期休暇');
+  return 'この程ご注文のお品でございますが、大変恐縮ながら、\n'+season+'は出荷元休業日の関係で、\n「'+md(from)+'～'+md(to)+'」のお届けは承ることができかねてしまいます。\n\nお客様にご不便をお掛けして大変心苦しいのですが、\nお届け日のご変更をお願いできませんでしょうか。\n\n※お届け希望日を「'+md(before)+'以前」または「'+md(after)+'以降」でご指定いただければ幸いです。';
+ }
+
+ /** 案内文に使う区間：4日以上の中で一番長いもの（同じ長さなら先のもの）。なければその取引先の一番長い区間 */
+ function mainRun(plan,r){
+  const pick=list=>list.filter(x=>x.r===r).sort((a,b)=>b.days-a.days||a.start-b.start)[0];
+  return pick(closedRuns(plan))||pick(closedRuns(plan,1))||null;
+ }
+
+ function getPlan(){try{return window.shippingColors?.getTable?.().plan||null}catch{return null}}
+
+ function overlay(grid,table,r,cols,className,text){
+  const tds=[];
+  for(const c of cols){const b=table.querySelector('.cell[data-r="'+r+'"][data-c="'+c+'"]');const td=b?.closest('td');if(td&&!tds.includes(td))tds.push(td)}
+  if(!tds.length)return;
+  const hb=grid.getBoundingClientRect(),a=tds[0].getBoundingClientRect(),z=tds[tds.length-1].getBoundingClientRect();
+  const el=document.createElement('span');el.className=className;el.setAttribute('aria-hidden','true');
+  if(text){el.textContent=text;el.title='出荷不可 '+text}
+  el.style.left=(a.left-hb.left+grid.scrollLeft)+'px';el.style.top=(a.top-hb.top+grid.scrollTop)+'px';el.style.width=(z.right-a.left)+'px';el.style.height=a.height+'px';
+  grid.appendChild(el);
+ }
+
+ function ensureLegend(){
+  const base=document.getElementById('closureLegend');
+  if(!base||document.getElementById('twoDayLegend'))return;
+  const s=document.createElement('span');s.id='twoDayLegend';s.innerHTML='<i class="twoDaySwatch"></i> 2日地域（出荷不可の後半2日）';
+  base.after(s);
+ }
+
  function draw(){
   const grid=document.getElementById('grid');if(!grid)return;
-  grid.querySelectorAll('.closedRunLabel').forEach(e=>e.remove());
-  let plan;try{plan=window.shippingColors?.getTable?.().plan}catch{plan=null}
-  if(!plan)return;
+  grid.querySelectorAll('.closedRunLabel,.twoDayZone').forEach(e=>e.remove());
+  const plan=getPlan();if(!plan)return;
+  ensureLegend();
+  // 取引先名の横にメールボタン（行の高さが変わることがあるので、色やラベルの位置を測る前に置く）
+  for(const inline of grid.querySelectorAll('td.vendor .supplierInline')){
+   const name=inline.querySelector('.cell[data-r]');if(!name||inline.querySelector('.mailCopy'))continue;
+   const r=+name.dataset.r,run=mainRun(plan,r),supplier=String(plan.sheets[0].cells[r]?.[0]?.v||'取引先');
+   const b=document.createElement('button');b.type='button';b.className='mailCopy';b.dataset.mailR=String(r);b.textContent='✉';
+   b.disabled=!run;b.title=run?supplier+'：お届け日のご案内文をコピー':'出荷不可の期間がないため、案内文はありません';
+   b.setAttribute('aria-label',b.title);
+   inline.appendChild(b);
+  }
+  const tables=[...grid.querySelectorAll('table.weekTable')];
   for(const run of closedRuns(plan)){
-   if(!run.label.includes('月'))continue;
-   for(const table of grid.querySelectorAll('table.weekTable')){
-    const tds=[];
-    for(let c=run.start;c<=run.end;c++){const b=table.querySelector('.cell[data-r="'+run.r+'"][data-c="'+c+'"]');const td=b?.closest('td');if(td&&!tds.includes(td))tds.push(td)}
-    if(!tds.length)continue;
-    const host=grid;
-    const hb=host.getBoundingClientRect(),a=tds[0].getBoundingClientRect(),z=tds[tds.length-1].getBoundingClientRect();
-    const label=document.createElement('span');label.className='closedRunLabel';label.textContent=run.label;label.title='出荷不可 '+run.label;label.setAttribute('aria-hidden','true');
-    label.style.left=(a.left-hb.left+host.scrollLeft)+'px';label.style.top=(a.top-hb.top+host.scrollTop)+'px';label.style.width=(z.right-a.left)+'px';label.style.height=a.height+'px';
-    host.appendChild(label);
+   const twoDay=[];for(let c=Math.max(run.start,run.end-TWO_DAY+1);c<=run.end;c++)twoDay.push(c);
+   const all=[];for(let c=run.start;c<=run.end;c++)all.push(c);
+   for(const table of tables){
+    overlay(grid,table,run.r,twoDay,'twoDayZone');
+    if(run.label.includes('月'))overlay(grid,table,run.r,all,'closedRunLabel',run.label);
    }
   }
  }
+
+ // ---- 案内文のダイアログ ----
+ let dialog=null;
+ function copyText(text){
+  const fallback=t=>new Promise((ok,no)=>{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';(dialog||document.body).appendChild(ta);ta.select();try{document.execCommand('copy')?ok():no(Error('copy'))}catch(e){no(e)}finally{ta.remove()}});
+  return navigator.clipboard?.writeText?navigator.clipboard.writeText(text).catch(()=>fallback(text)):fallback(text);
+ }
+ function openMail(r){
+  const plan=getPlan(),run=plan&&mainRun(plan,r);if(!run)return;
+  const supplier=String(plan.sheets[0].cells[r]?.[0]?.v||'取引先');
+  if(!dialog){
+   dialog=document.createElement('dialog');dialog.id='mailCopyDialog';dialog.setAttribute('aria-labelledby','mailCopyTitle');
+   document.body.appendChild(dialog);
+   dialog.addEventListener('click',e=>{
+    if(e.target===dialog||e.target.closest('[data-mail-close]')){dialog.close();return}
+    const btn=e.target.closest('[data-mail-copy]');if(!btn)return;
+    const text=dialog.querySelector('textarea[data-mail-text="'+btn.dataset.mailCopy+'"]').value,st=dialog.querySelector('#mailCopyStatus');
+    copyText(text).then(()=>{st.textContent=(btn.dataset.mailCopy==='1'?'1日地域':'2日地域')+'の文面をコピーしました。メールに貼り付けてください。';st.classList.remove('error')}).catch(()=>{st.textContent='自動でコピーできませんでした。下の文面を選択してコピーしてください。';st.classList.add('error')});
+   });
+  }
+  const t1=mailText(plan,run,1),t2=mailText(plan,run,2);
+  dialog.innerHTML='<div class="mailCopyHead"><h2 id="mailCopyTitle">'+esc(supplier)+'：お届け日のご案内</h2><button type="button" data-mail-close aria-label="閉じる">×</button></div>'
+   +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.to))+'（'+esc(plan.label||'')+'）。お客様の地域に合わせて選んでください。</p>'
+   +'<div class="mailCopyOptions">'
+   +['1','2'].map(k=>'<section><div class="mailCopyRow"><strong>'+k+'日地域</strong><button type="button" class="primary" data-mail-copy="'+k+'">コピー</button></div><textarea readonly rows="9" data-mail-text="'+k+'">'+esc(k==='1'?t1:t2)+'</textarea></section>').join('')
+   +'</div><p id="mailCopyStatus" class="mailCopyStatus" role="status"></p>';
+  dialog.showModal();
+  dialog.querySelector('[data-mail-copy="1"]').focus();
+ }
+ document.addEventListener('click',e=>{const b=e.target.closest('.mailCopy[data-mail-r]');if(!b)return;e.preventDefault();e.stopPropagation();openMail(+b.dataset.mailR)},true);
+
  document.addEventListener('shipping-grid-drawn',()=>requestAnimationFrame(draw));
  window.holidayClosedRuns=closedRuns; // テスト用
+ window.holidayMailText=mailText;     // テスト用
 })();
