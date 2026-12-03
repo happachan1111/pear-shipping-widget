@@ -36,6 +36,7 @@ const LIVE_TTL = 60e3;           // 最新データの読み直し間隔
 
 let knowledgeCache = { at: 0, text: '' };
 let liveCache = { at: 0, text: '' };
+let rulesCache = { at: 0, data: null };
 const hits = new Map();
 
 export default {
@@ -242,6 +243,7 @@ function rules(page, character) {
   N日地域（N=1または2）は、お届けできない期間「S+N日～E+N-2日」、ご案内は「S+N-1日以前」または「E+N-1日以降」。
   文面：「この程ご注文のお品でございますが、大変恐縮ながら、\\n{年末年始／ゴールデンウィーク／夏季休業}は出荷元休業日の関係で、\\n「{期間}」のお届けは承ることができかねてしまいます。\\n\\nお客様にご不便をお掛けして大変心苦しいのですが、\\nお届け日のご変更をお願いできませんでしょうか。\\n\\n※お届け希望日を「{以前の日}以前」または「{以降の日}以降」でご指定いただければ幸いです。」
 - 長期休暇で、黄色が表の最後の日まで続いていて備考に「○日まで休み／出荷不可」とある場合は、備考の日付を表示の休みの最終日として扱う。
+- 「いつ届く？」「いつ出荷？」と聞かれたら、最新データの「出荷日の早見表」から答える。自分で日付を計算しない。注文日と注文時刻（9時まで／以降）、取引先、お届け先が1日地域か2日地域かが分からなければ、確認するよう促すか両方の場合を示す。休みが不定期の取引先は「取引先に確認が必要」と答える。
 - 薬機法に触れる表現（効能効果の断定など）は文面に使わない。
 - パスワードや認証情報は扱わない。`;
 }
@@ -282,7 +284,12 @@ async function loadLive(env) {
     const r = await fetch(conf(env, 'DATA_API').replace(/\/$/, '') + '/orders/data');
     rows = (await r.json()).rows || [];
   } catch (e) { console.error(e); }
-  liveCache = { at: Date.now(), text: summarizeLive(rows, new Date()) };
+  let ship = '';
+  try {
+    if (!rulesCache.data || Date.now() - rulesCache.at > KNOWLEDGE_TTL) rulesCache = { at: Date.now(), data: JSON.parse(await getText(conf(env, 'SITE_BASE').replace(/\/?$/, '/') + 'portal/shipping-rules.json')) };
+    ship = shippingTable(rulesCache.data, rows, new Date());
+  } catch (e) { console.error('shipping rules', e); }
+  liveCache = { at: Date.now(), text: [summarizeLive(rows, new Date()), ship].filter(Boolean).join('\n') };
   return liveCache.text;
 }
 
@@ -343,4 +350,89 @@ export function holidayLines(p) {
     lines.push(`- ${name}（${confirmed}）：出荷不可 ${runs.length ? runs.join('、') : 'なし'}${notes ? '｜備考: ' + notes.replace(/\s+/g, ' ') : ''}`);
   }
   return lines;
+}
+
+// ───────── 出荷日の目安（取引先の休み・リードタイムから計算する。AIには計算させず、この表を読ませる） ─────────
+const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const WJ = ['日', '月', '火', '水', '木', '金', '土'];
+const ymd = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+const dow = iso => new Date(iso + 'T00:00:00Z').getUTCDay();
+const mdw = iso => `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}(${WJ[dow(iso)]})`;
+/** 日本の祝日（振替休日・国民の休日を含む）。春分・秋分は計算式 */
+export function jpHolidays(y) {
+  const h = new Set();
+  const nthMon = (m, n) => { const first = dow(ymd(y, m, 1)); return ymd(y, m, 1 + ((8 - first) % 7) + (n - 1) * 7); };
+  for (const [m, d] of [[1, 1], [2, 11], [2, 23], [4, 29], [5, 3], [5, 4], [5, 5], [8, 11], [11, 3], [11, 23]]) h.add(ymd(y, m, d));
+  h.add(nthMon(1, 2)); h.add(nthMon(7, 3)); h.add(nthMon(9, 3)); h.add(nthMon(10, 2));
+  const k = y - 1980;
+  h.add(ymd(y, 3, Math.floor(20.8431 + 0.242194 * k - Math.floor(k / 4))));
+  h.add(ymd(y, 9, Math.floor(23.2488 + 0.242194 * k - Math.floor(k / 4))));
+  for (const d of [...h].sort()) { const a = addDays(d, -1), b = addDays(d, 1); if (h.has(addDays(d, 2)) && !h.has(b) && dow(b) !== 0) h.add(b); void a; }
+  for (const d of [...h].sort()) if (dow(d) === 0) { let x = addDays(d, 1); while (h.has(x)) x = addDays(x, 1); h.add(x); }
+  return h;
+}
+const holidayCache = new Map();
+const isHoliday = iso => { const y = +iso.slice(0, 4); if (!holidayCache.has(y)) holidayCache.set(y, jpHolidays(y)); return holidayCache.get(y).has(iso); };
+const isOff = (iso, off) => (off || []).some(k => k === 'holiday' ? isHoliday(iso) : WD[dow(iso)] === k);
+const norm = s => String(s || '').normalize('NFKC').replace(/[\s・･．.]/g, '').toLowerCase();
+
+/** 自社の臨時の出勤日・休業日（運営カレンダーの「通常」に「出勤」「振替休日」「休業」などと登録したもの） */
+function companyOverrides(rows) {
+  const work = new Set(), off = new Set();
+  for (const r of rows) {
+    if (r.record_type !== 'operations_schedule') continue;
+    const m = memoOf(r), t = `${m.title || ''} ${m.category || ''}`;
+    const days = []; for (let d = r.date; d && d <= (m.endDate || r.date) && days.length < 40; d = addDays(d, 1)) days.push(d);
+    if (/出勤/.test(t)) days.forEach(d => work.add(d));
+    else if (/振替休|休業|会社休|お休み/.test(t)) days.forEach(d => off.add(d));
+  }
+  return { work, off };
+}
+/** 長期休暇の表で黄色（出荷不可）になっている日を、取引先ごとに集める */
+function longHolidayClosed(rows) {
+  const out = new Map();
+  for (const r of rows) {
+    if (r.record_type !== 'holiday_shipping_plan') continue;
+    const p = memoOf(r).plan; if (!p || !Array.isArray(p.sheets) || (p.region && p.region !== 'sanin')) continue;
+    const sheet = p.sheets[0], dateRow = sheet.cells[p.dateRow] || [];
+    const cellAt = (rr, c) => { const m = (sheet.merges || []).find(m => rr >= m[0] && rr <= m[2] && c >= m[1] && c <= m[3]); return sheet.cells[m ? m[0] : rr]?.[m ? m[1] : c]; };
+    for (let rr = p.firstSupplier; rr <= p.lastSupplier; rr++) {
+      const name = norm(sheet.cells[rr]?.[0]?.v); if (!name) continue;
+      const set = out.get(name) || new Set();
+      for (let c = 1; c <= p.dateCols; c++) { const cell = cellAt(rr, c); if (cell && String(p.styles?.[cell.s]?.bg || '').toUpperCase() === '#FFC000') { const d = String(dateRow[c]?.v || '').slice(0, 10); if (d) set.add(d); } }
+      out.set(name, set);
+    }
+  }
+  return out;
+}
+export function shippingTable(rules, rows, now, days = 8, back = 3) {
+  if (!rules || !Array.isArray(rules.suppliers)) return '';
+  const cutoff = Number(rules.cutoffHour ?? 9);
+  const co = companyOverrides(rows), longs = longHolidayClosed(rows);
+  const companyWork = d => co.work.has(d) || (!co.off.has(d) && !isOff(d, rules.company?.off || ['sat', 'sun', 'holiday']));
+  const nextWork = d => { let x = d; for (let i = 0; i < 30 && !companyWork(x); i++) x = addDays(x, 1); return x; };
+  const today = isoJST(now), hourJST = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', hour12: false }).format(now);
+  const lines = ['## 出荷日の早見表（プログラムで計算済み。出荷日・お届け日はこの表だけを使う）',
+    `今は ${mdw(today)} ${hourJST}時台。お客様の注文が「${cutoff}時まで」ならその日の発注、「${cutoff}時以降」なら次の営業日の発注になる（自社は土日祝休み。運営カレンダーの臨時出勤・振替休日も反映）。`,
+    '出荷日は「発注日から取引先の営業日で（リードタイム＋1）日目」。長期休暇の表の黄色（出荷不可）も取引先の休みとして反映済み。',
+    'お届け日の目安は、出荷日の翌日（1日地域）・翌々日（2日地域）。配送会社の事情で前後することがあるので「目安」として伝える。',
+    '書き方：注文日 → 9時までの注文の出荷日 ／ 9時以降の注文の出荷日'];
+  const offJ = { sun: '日', mon: '月', tue: '火', wed: '水', thu: '木', fri: '金', sat: '土', holiday: '祝' };
+  for (const sp of rules.suppliers) {
+    const head = `- ${sp.name}`;
+    if (sp.irregular) { lines.push(`${head}（休み不定期）：計算できない。出荷日は取引先に確認が必要`); continue; }
+    const keys = [sp.name, ...(sp.aliases || [])].map(norm);
+    let extra = new Set(); for (const [n, set] of longs) if (keys.some(k => n.includes(k) || k.includes(n))) extra = new Set([...extra, ...set]);
+    const supWork = d => !isOff(d, sp.off) && !extra.has(d);
+    const ship = order => { let d = order, n = 0; for (let i = 0; i < 60; i++) { d = addDays(d, 1); if (supWork(d) && ++n >= (Number(sp.lead) || 0) + 1) return d; } return ''; };
+    const cells = [];
+    for (let i = 0; i < days; i++) {
+      const od = addDays(today, i - back);
+      const early = ship(nextWork(od)), late = ship(nextWork(addDays(od, 1)));
+      cells.push(`${mdw(od)}→${early ? mdw(early) : '?'}／${late ? mdw(late) : '?'}`);
+    }
+    const off = (sp.off || []).map(k => offJ[k]).join('') || 'なし';
+    lines.push(`${head}（休み:${off}・リードタイム${Number(sp.lead) || 0}日）：${cells.join('、')}`);
+  }
+  return lines.join('\n');
 }
