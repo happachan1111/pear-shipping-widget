@@ -1,0 +1,273 @@
+/* ティアラムポータル 共通スタイル。レイアウトはすべて flexbox（grid は使わない） */
+:root {
+  --bg: #f4f2ee;
+  --surface: #ffffff;
+  --surface-2: #f8f7f4;
+  --ink: #1f2a27;
+  --ink-2: #55625e;
+  --line: #e1ddd5;
+  --brand: #2f4f46;
+  --brand-ink: #ffffff;
+  --accent: #b7793a;
+  --danger: #b3261e;
+  --ok: #2e7d4f;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 2px 8px rgb(0 0 0 / 0.04);
+  --sidebar: 232px;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+h1, h2, h3, p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+
+button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+button.primary:hover:not(:disabled) { background: #24403a; }
+button.danger { color: var(--danger); border-color: #e7c3c0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+input, select, textarea {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--surface);
+  min-width: 0;
+}
+textarea { resize: vertical; }
+
+/* ---------- 枠組み ---------- */
+.shell { display: flex; flex-direction: column; min-height: 100%; }
+.topbar {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+.topbar .brand { font-weight: 700; text-decoration: none; }
+.menuButton { background: transparent; color: inherit; border-color: rgb(255 255 255 / 0.35); }
+.menuButton:hover:not(:disabled) { background: rgb(255 255 255 / 0.1); }
+
+.body { display: flex; flex: 1; min-height: 0; }
+.sidebar {
+  flex: 0 0 var(--sidebar);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 12px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+.sidebarBrand { font-weight: 700; font-size: 17px; text-decoration: none; padding: 0 8px 6px; }
+.navGroup { display: flex; flex-direction: column; gap: 2px; }
+.navTitle { font-size: 12px; opacity: 0.7; padding: 0 8px 2px; letter-spacing: 0.04em; }
+.navLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  text-decoration: none;
+}
+.navLink:hover { background: rgb(255 255 255 / 0.1); }
+.navLink.active { background: rgb(255 255 255 / 0.18); font-weight: 700; }
+.legacyBadge { font-size: 11px; opacity: 0.65; }
+.scrim { display: none; }
+
+.main { flex: 1; min-width: 0; padding: 24px 28px 48px; }
+.page { display: flex; flex-direction: column; gap: 16px; max-width: 1280px; margin: 0 auto; }
+.pageHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pageHeader h1 { font-size: 22px; }
+.actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.spacer { flex: 1; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px;
+}
+.cardHeader { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.cardHeader h2 { font-size: 17px; }
+.help { color: var(--ink-2); font-size: 13px; }
+.status { color: var(--ink-2); font-size: 13px; }
+.status.error { color: var(--danger); }
+.alert {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: #fdf0ef; color: var(--danger); border: 1px solid #f0cfcc; border-radius: 8px; padding: 8px 12px; font-size: 14px;
+}
+.moreLink { align-self: flex-end; font-size: 14px; color: var(--brand); font-weight: 600; text-decoration: none; }
+
+.checkField { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.checkField.small { font-size: 13px; color: var(--ink-2); }
+.checkField input { width: 17px; height: 17px; accent-color: var(--ok); }
+
+/* ---------- 時計・リマインダー ---------- */
+.clock { display: flex; align-items: baseline; gap: 10px; }
+.clockTime { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.clockDate { color: var(--ink-2); font-size: 14px; }
+.reminder {
+  flex-basis: 100%;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: #fff6e6; border: 1px solid #f0d8a8; border-radius: var(--radius); padding: 12px 16px;
+}
+.reminder > div { display: flex; flex-direction: column; }
+.reminder small { color: var(--ink-2); }
+
+/* ---------- 予定 ---------- */
+.badge {
+  display: inline-flex; align-items: center;
+  font-size: 11px; font-weight: 600; line-height: 1; padding: 3px 6px; border-radius: 4px;
+  background: #eef0ef; color: #4a5350; white-space: nowrap;
+}
+.badge.ok { background: #e3f3e8; color: #1f6b3d; }
+.badge.ng { background: #fbe5e3; color: #a3261d; }
+.badge.orderNg { background: #fdeede; color: #9a4a06; }
+.badge.supply { background: #e6eef8; color: #24558f; }
+.badge.tally { background: #efe8f8; color: #5b3d8f; }
+.eventLabel { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.eventLabel i { width: 9px; height: 9px; border-radius: 50%; background: var(--event); display: inline-block; }
+
+.scheduleList { display: flex; flex-direction: column; gap: 6px; }
+.scheduleItem {
+  display: flex; align-items: stretch;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--event);
+  border-radius: 8px;
+  min-width: 0;
+}
+.doneCheck { display: flex; align-items: center; padding: 0 4px 0 10px; cursor: pointer; }
+.doneCheck input { width: 18px; height: 18px; accent-color: var(--ok); cursor: pointer; }
+.scheduleBody {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  border: 0; background: transparent; text-align: left; padding: 8px 10px; white-space: normal; border-radius: 0 8px 8px 0;
+}
+.scheduleMeta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.scheduleDate { font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+.scheduleTitle { font-size: 15px; overflow-wrap: anywhere; }
+.scheduleBody small { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+.scheduleItem.done { background: var(--surface-2); opacity: 0.7; }
+.scheduleItem.done .scheduleTitle { text-decoration: line-through; color: var(--ink-2); }
+
+.scheduleItem.compact { border-left-width: 3px; border-radius: 6px; }
+.scheduleItem.compact .doneCheck { padding: 0 2px 0 5px; }
+.scheduleItem.compact .doneCheck input { width: 14px; height: 14px; }
+.scheduleItem.compact .scheduleBody { padding: 4px 6px; }
+.scheduleItem.compact .scheduleMeta .eventLabel { display: none; }
+.scheduleItem.compact .scheduleTitle { font-size: 12px; line-height: 1.35; }
+.scheduleItem.compact .badge { font-size: 10px; padding: 2px 4px; }
+
+/* ---------- ホームのタイル ---------- */
+.tiles { display: flex; flex-wrap: wrap; gap: 12px; }
+.tile {
+  flex: 1 1 220px;
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 16px; text-decoration: none;
+}
+a.tile:hover { border-color: var(--brand); }
+.tile small { color: var(--ink-2); }
+.tileLinks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tileLinks a { font-size: 13px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; background: var(--surface-2); }
+.tileLinks a:hover { border-color: var(--brand); }
+
+/* ---------- 運営カレンダー ---------- */
+.toolbar { display: flex; flex-direction: column; gap: 10px; }
+.monthNav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.monthNav h2 { font-size: 20px; min-width: 7.5em; text-align: center; }
+.filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.filters input[type="search"] { flex: 1 1 220px; }
+.segmented { display: inline-flex; }
+.segmented button { border-radius: 0; }
+.segmented button:first-child { border-radius: 8px 0 0 8px; }
+.segmented button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.segmented button[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.legendGap { width: 8px; }
+
+.monthGrid { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.week { display: flex; border-top: 1px solid var(--line); }
+.week:first-child { border-top: 0; }
+.week .day { flex: 1 1 0; min-width: 0; border-left: 1px solid var(--line); }
+.week .day:first-child { border-left: 0; }
+.weekHead .day { min-height: 0; align-items: center; font-size: 12px; color: var(--ink-2); padding: 6px 0; background: var(--surface-2); }
+.weekHead .day:first-child { color: #b3261e; }
+.weekHead .day:last-child { color: #24558f; }
+.day { display: flex; flex-direction: column; gap: 4px; min-height: 112px; padding: 4px; }
+.day.outside { background: var(--surface-2); }
+.day.today { background: #fffaf0; box-shadow: inset 0 0 0 2px var(--accent); }
+.dayHeader { display: flex; align-items: center; justify-content: space-between; }
+.dayNumber { font-size: 13px; font-weight: 600; padding-left: 3px; }
+.addDay { border: 0; background: transparent; color: var(--ink-2); padding: 0 6px; opacity: 0; }
+.day:hover .addDay, .addDay:focus-visible { opacity: 1; }
+.dayEntries { display: flex; flex-direction: column; gap: 3px; }
+
+.agenda { display: flex; flex-direction: column; gap: 14px; }
+.agendaDay { display: flex; flex-direction: column; gap: 6px; }
+.agendaDay h3 { font-size: 14px; }
+.agendaDay.today h3 { color: var(--accent); }
+
+/* ---------- ダイアログ ---------- */
+.dialog { border: 0; border-radius: 14px; padding: 0; width: min(560px, calc(100vw - 24px)); box-shadow: 0 20px 60px rgb(0 0 0 / 0.25); }
+.dialog::backdrop { background: rgb(20 30 27 / 0.45); }
+.dialogForm { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; }
+.dialogHeader { display: flex; justify-content: space-between; align-items: center; }
+.dialogHeader h2 { font-size: 18px; }
+.iconButton { border: 0; font-size: 22px; line-height: 1; padding: 2px 8px; background: transparent; }
+.fields { display: flex; flex-direction: column; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.fieldRow { display: flex; gap: 10px; flex-wrap: wrap; }
+.fieldRow .field { flex: 1 1 200px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.field small { font-weight: 400; color: var(--ink-2); }
+.field input, .field select, .field textarea { font-weight: 400; font-size: 15px; }
+.formStatus { min-height: 1.4em; font-size: 13px; color: var(--danger); }
+.dialogFooter { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- スマホ ---------- */
+@media (max-width: 900px) {
+  .topbar { display: flex; }
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 50;
+    transform: translateX(-100%); transition: transform 0.2s ease; height: auto;
+  }
+  .sidebar.open { transform: none; }
+  .scrim { display: block; position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 0.35); border: 0; border-radius: 0; }
+  .main { padding: 16px 14px 40px; }
+  .clockTime { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }

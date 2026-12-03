@@ -1,0 +1,9 @@
+# 新しいティアラムポータル（web/ フォルダの Next.js）を Netlify で公開する設定。
+# 旧画面（リポジトリ直下の HTML）は移植が終わるまで GitHub Pages でそのまま動かす。
+[build]
+  base = "web"
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
