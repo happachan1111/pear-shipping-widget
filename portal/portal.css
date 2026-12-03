@@ -109,3 +109,41 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
  .app.toolDock .supportDock .supportLauncher{width:48px;min-width:48px;height:48px;padding:0;border-radius:50%;gap:0}
  .app.toolDock .supportDock .supportLauncher>span:not(.supportIcon):not(.supportBadge){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
+/* ポータルAI（ai-chat.js）：サポートメニューの左隣のボタンとチャット画面 */
+.supportDock{gap:10px}
+.aiLauncher{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:10px 16px;border:1px solid #c9d8e6;border-radius:24px;background:#fff;color:#235f83;font:700 15px/1.4 inherit;cursor:pointer;pointer-events:auto;box-shadow:0 2px 8px rgb(0 0 0/.08)}
+.aiLauncher:hover{background:#eef5fb}
+.aiIcon{font-size:16px}
+.aiDialog{border:0;border-radius:16px;padding:0;width:min(620px,calc(100vw - 24px));height:min(720px,calc(100dvh - 32px));box-shadow:0 20px 60px rgb(0 0 0/.25);display:none;flex-direction:column}
+.aiDialog[open]{display:flex}
+.aiDialog::backdrop{background:rgb(20 24 28/.4)}
+.aiHead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px 8px}
+.aiHead h2{margin:0;font-size:18px}
+.aiHeadActions{display:flex;gap:6px}
+.aiHeadActions button{min-height:36px;padding:4px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
+.aiClose{font-size:20px;line-height:1}
+.aiNote{margin:0 16px 8px;padding:8px 10px;border-radius:8px;background:#fff8e8;color:#6a4a14;font-size:12px;line-height:1.6}
+.aiLog{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:8px 16px}
+.aiMsg{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:92%}
+.aiMsg.user{align-self:flex-end;align-items:flex-end}
+.aiBubble{padding:10px 12px;border-radius:12px;background:#f3f6f9;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.aiMsg.user .aiBubble{background:#236db7;color:#fff}
+.aiMsg.error .aiBubble{background:#fce9e7;color:#a12b25}
+.aiMsg.thinking .aiBubble{color:#6f6c67}
+.aiCopy{min-height:28px;padding:2px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:12px;cursor:pointer}
+.aiChips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 16px}
+.aiChips button{min-height:32px;padding:4px 12px;border:1px solid #c9d8e6;border-radius:16px;background:#fff;color:#235f83;font-size:13px;cursor:pointer}
+.aiForm,.aiPassForm{display:flex;gap:8px;align-items:flex-end;padding:10px 16px 16px;border-top:1px solid var(--line)}
+.aiForm[hidden],.aiPassForm[hidden],.aiChips[hidden]{display:none}
+.aiInput{flex:1;min-height:44px;max-height:160px;resize:vertical;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:14px}
+.aiSend,.aiPassForm button{min-height:44px;padding:8px 18px;border:0;border-radius:10px;background:#236db7;color:#fff;font-weight:700;cursor:pointer}
+.aiSend:disabled{opacity:.5}
+.aiPassForm{flex-wrap:wrap;align-items:center}
+.aiPassForm label{display:flex;align-items:center;gap:8px;font-weight:700;flex:1}
+.aiPassForm input{flex:1;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.aiPassNote{flex-basis:100%;margin:0;font-size:12px;color:#6f6c67}
+@media(max-width:650px){
+ .aiLauncher{min-height:44px;padding:8px 12px;font-size:13px}
+ .app.toolDock .supportDock .aiLauncher{width:48px;height:48px;padding:0;justify-content:center;border-radius:50%}
+ .app.toolDock .supportDock .aiLauncher>span:not(.aiIcon){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+}
