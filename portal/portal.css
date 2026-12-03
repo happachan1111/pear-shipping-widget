@@ -172,7 +172,19 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
  .aiLauncher{min-height:44px;padding:6px 10px;gap:6px;font-size:13px;white-space:nowrap}
  .aiLauncher .aiFaces .aiAvatar{width:28px;height:28px}
  .app.toolDock .supportDock .aiLauncher{min-width:48px;height:48px;padding:0 6px;justify-content:center;border-radius:24px}
- .app.toolDock .supportDock .aiLauncher>span:not(.aiIcon){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ .app.toolDock .supportDock .aiLauncher>span:not(.aiFaces){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 }
 .aiQuota{margin:0 16px 6px;font-size:12px;color:#5a6470;text-align:right}
 .aiQuota:empty{display:none}
+/* サポートメニューと「困ったら聞いてね」は左下に（右下は各ツールの「追加」などのボタン用） */
+#homeSupportDock{justify-content:flex-start;padding-left:24px;padding-right:24px}
+@media(max-width:900px){#homeSupportDock{padding-left:16px;padding-right:16px}}
+
+@media(max-width:600px){#homeSupportDock .supportLauncher{white-space:nowrap;font-size:13px;padding:10px 12px;gap:6px}}
+/* パソコンでメニューを開いているときは、左のメニュー（個口数などと同じ列）の下にまとめる */
+@media(min-width:901px){
+ .app.menuOpen #homeSupportDock,.app.menuOpen.toolDock #homeSupportDock{left:0;right:auto;width:var(--side);height:auto;flex-direction:column;align-items:stretch;gap:8px;padding:12px;background:var(--surface);border-top:1px solid var(--line);border-right:1px solid var(--line);pointer-events:auto;z-index:26}
+ .app.menuOpen #homeSupportDock>button{width:100%;justify-content:flex-start;margin:0;white-space:nowrap;font-size:15px;padding-left:12px;padding-right:12px}
+ .app.menuOpen .main{bottom:0}
+ .app.menuOpen .sidebar{padding-bottom:136px}
+}

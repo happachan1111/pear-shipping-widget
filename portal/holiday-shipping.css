@@ -80,5 +80,5 @@
 .mailCopyRow .primary:disabled{opacity:.4;cursor:default}
 
 /* ポータル内では右端にポータルのサポートボタンが重なるので、保存バーの右側を空けておく */
-html.inPortal .supportDock{padding-right:360px}
-@media(max-width:650px){html.inPortal .supportDock{padding-right:128px}}
+html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px);padding-right:24px}
+@media(max-width:650px){html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,134px) + 12px);padding-right:12px}}

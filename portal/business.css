@@ -17,6 +17,6 @@
 .categoryTabs .categoryButton{min-width:140px}
 
 /* ポータル内：「＋ 情報を追加」をサポートボタンの左隣（同じ行）に置き、下の内容が隠れないよう余白を取る */
-html.inPortal .floatingAdd{right:362px!important;bottom:13px!important}
+html.inPortal .floatingAdd{bottom:13px!important}
 html.inPortal main{padding-bottom:84px}
-@media(max-width:650px){html.inPortal .floatingAdd{right:128px!important;bottom:13px!important;min-width:0}}
+@media(max-width:650px){html.inPortal .floatingAdd{bottom:13px!important}}
