@@ -1,7 +1,7 @@
 'use strict';
 /* 長期休暇の出荷予定：出荷不可（黄色 #FFC000）のバーに関する表示を、表の描画後（shipping-grid-drawn）に重ねる。
    ・連続4日以上のバーの中に「12月29日～1月5日」と期間を表示
-   ・連続4日以上のバーの最後の2日に、2日地域用の色を重ねる（黄色が基準。最後の2日は2日地域だけに影響する日）
+   ・連続4日以上のバーの最後の2日に、2日地域のお届け不可を示す色を重ねる（黄色が基準）
    ・取引先名の横の「✉」から、お客様向けの案内文（1日地域／2日地域）を日付入りでコピー
    表の描画処理（holiday-shipping.js）とデータには手を入れない。重ねる要素はクリックを下のマスへ通す。 */
 (()=>{
@@ -88,7 +88,7 @@
  function ensureLegend(){
   const base=document.getElementById('closureLegend');
   if(!base||document.getElementById('twoDayLegend'))return;
-  const s=document.createElement('span');s.id='twoDayLegend';s.innerHTML='<i class="twoDaySwatch"></i> 2日地域のみ影響（黄色のバーの最後の2日）';
+  const s=document.createElement('span');s.id='twoDayLegend';s.innerHTML='<i class="twoDaySwatch"></i> 2日地域のお届け不可（後半2日）';
   base.after(s);
  }
 
