@@ -50,3 +50,6 @@
 .saveInfo [data-state="failed"],.saveInfo [data-state="conflict"]{color:#b52b2b}
 
 #retrySave[hidden]{display:none!important}
+/* 連続4日以上の出荷不可期間のラベル（holiday-closed-labels.js）。クリックは下のマスへ通す。取引先列・見出し（sticky）より下に置く。 */
+.grid .closedRunLabel{position:absolute;z-index:1;display:flex;align-items:center;justify-content:center;pointer-events:none;padding:0 6px;box-sizing:border-box;font-size:13px;font-weight:700;color:#5a3a00;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media print{.grid .closedRunLabel{position:absolute}}
