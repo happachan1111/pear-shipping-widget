@@ -68,6 +68,8 @@
 .mailCopyHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .mailCopyHead h2{font-size:18px;margin:0}
 .mailCopyHead button{border:0;background:transparent;font-size:22px;cursor:pointer;padding:2px 8px}
+.mailCopyWarn{margin:10px 0 4px;padding:10px 12px;border:1px solid #f0b8b0;border-left:4px solid #d9534f;border-radius:8px;background:#fdf0ee;color:#8a2a22;font-size:13px;line-height:1.6}
+.mailCopyWarn strong{font-size:14px}
 .mailCopyNote{font-size:13px;color:#5a6470;margin:6px 0 12px}
 .mailCopyOptions{display:flex;gap:12px;flex-wrap:wrap}
 .mailCopyOptions section{flex:1 1 320px;display:flex;flex-direction:column;gap:6px;min-width:0}

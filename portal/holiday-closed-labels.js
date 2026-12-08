@@ -134,11 +134,12 @@
     if(e.target===dialog||e.target.closest('[data-mail-close]')){dialog.close();return}
     const btn=e.target.closest('[data-mail-copy]');if(!btn)return;
     const text=dialog.querySelector('textarea[data-mail-text="'+btn.dataset.mailCopy+'"]').value,st=dialog.querySelector('#mailCopyStatus');
-    copyText(text).then(()=>{st.textContent=(btn.dataset.mailCopy==='1'?'1日地域':'2日地域')+'の文面をコピーしました。メールに貼り付けてください。';st.classList.remove('error')}).catch(()=>{st.textContent='自動でコピーできませんでした。下の文面を選択してコピーしてください。';st.classList.add('error')});
+    copyText(text).then(()=>{st.textContent=(btn.dataset.mailCopy==='1'?'1日地域':'2日地域')+'の文面をコピーしました。日付を確認してからメールに貼り付けてください。';st.classList.remove('error')}).catch(()=>{st.textContent='自動でコピーできませんでした。下の文面を選択してコピーしてください。';st.classList.add('error')});
    });
   }
   const t1=mailText(plan,run,1),t2=mailText(plan,run,2);
   dialog.innerHTML='<div class="mailCopyHead"><h2 id="mailCopyTitle">'+esc(supplier)+'：お届け日のご案内</h2><button type="button" data-mail-close aria-label="閉じる">×</button></div>'
+   +'<p class="mailCopyWarn" role="note"><strong>⚠ AI自動計算です。あくまで参考として使用してください。</strong><br>日付が実際と違う場合があります。送る前に必ずカレンダーと備考を確認してください。</p>'
    +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.closeTo))+(run.closeTo!==run.to?'（2日地域は'+esc(md(run.to))+'まで）':'')+(run.noteExtended?'・終わりの日は備考から':'')+'（'+esc(plan.label||'')+'）。カレンダーの出荷不可から自動で作っています。お客様の地域に合わせて選んでください。</p>'
    +'<div class="mailCopyOptions">'
    +['1','2'].map(k=>{const t=k==='1'?t1:t2;return '<section><div class="mailCopyRow"><strong>'+k+'日地域</strong><button type="button" class="primary" data-mail-copy="'+k+'"'+(t?'':' disabled')+'>コピー</button></div>'+(t?'<textarea readonly rows="9" data-mail-text="'+k+'">'+esc(t)+'</textarea>':'<p class="mailCopyNone">この休みの長さでは、'+k+'日地域のお届けに影響がないため、ご案内は不要です。</p>')+'</section>'}).join('')
