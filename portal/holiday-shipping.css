@@ -84,3 +84,11 @@
 /* ポータル内では右端にポータルのサポートボタンが重なるので、保存バーの右側を空けておく */
 html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px);padding-right:24px}
 @media(max-width:650px){html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,134px) + 12px);padding-right:12px}}
+/* お届けできない日の線（セルの下の内側。クリックのじゃまをしない） */
+.grid .deliveryLine{position:absolute;z-index:1;pointer-events:none;border-radius:2px;box-sizing:border-box}
+.grid .deliveryLine.d1{background:#2F80ED}
+.grid .deliveryLine.d2{background:#E8548A}
+.lineSwatch{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:3px;margin-left:12px}
+.lineSwatch.d1{background:#2F80ED}.lineSwatch.d2{background:#E8548A}
+@media print{.grid .deliveryLine,.lineSwatch{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
