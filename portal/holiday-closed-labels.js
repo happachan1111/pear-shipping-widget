@@ -56,11 +56,11 @@
   return runs;
  }
 
- /** お客様向けの案内文。黄色のバー S～E（最後の2日は2日地域だけに影響する日）を基準に、N日地域は
-     お届け不可 S+N ～ E+N-2、ご案内は「S+N-1 以前」「E+N-1 以降」。
-     例（カナール 黄色12/30～1/4）：1日地域 12/31～1/3・12/30以前・1/4以降／2日地域 1/1～1/4・12/31以前・1/5以降 */
+ /** お客様向けの案内文。休み S～E（バーの中の期間＝塗った黄色。表の最後まで続くときは備考の日付まで）を基準に、N日地域は
+     お届け不可 S+N ～ E+N、ご案内は「S+N-1 以前」「E+N+1 以降」。
+     例（カナール 12/30～1/4）：1日地域 12/31～1/5・12/30以前・1/6以降／2日地域 1/1～1/6・12/31以前・1/7以降 */
  function mailText(plan,run,transitDays){
-  const from=addDays(run.from,transitDays),to=addDays(run.to,transitDays-2),before=addDays(run.from,transitDays-1),after=addDays(run.to,transitDays-1);
+  const end=run.closeTo||run.to,from=addDays(run.from,transitDays),to=addDays(end,transitDays),before=addDays(run.from,transitDays-1),after=addDays(end,transitDays+1);
   // 文面での呼び方（表の種類ごと）。お盆の表は「夏季休業」と案内する
   const season=({gw:'ゴールデンウィーク',obon:'夏季休業',yearend:'年末年始'})[plan?.kind]||String(plan?.label||'長期休暇');
   if(!from||!to||from>to)return ''; // 短い休みで、この地域のお届けに影響がない
@@ -140,7 +140,7 @@
   const t1=mailText(plan,run,1),t2=mailText(plan,run,2);
   dialog.innerHTML='<div class="mailCopyHead"><h2 id="mailCopyTitle">'+esc(supplier)+'：お届け日のご案内</h2><button type="button" data-mail-close aria-label="閉じる">×</button></div>'
    +'<p class="mailCopyWarn" role="note"><strong>⚠ AI自動計算です。あくまで参考として使用してください。</strong><br>日付が実際と違う場合があります。送る前に必ずカレンダーと備考を確認してください。</p>'
-   +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.closeTo))+(run.closeTo!==run.to?'（2日地域は'+esc(md(run.to))+'まで）':'')+(run.noteExtended?'・終わりの日は備考から':'')+'（'+esc(plan.label||'')+'）。カレンダーの出荷不可から自動で作っています。お客様の地域に合わせて選んでください。</p>'
+   +'<p class="mailCopyNote">出荷不可：'+esc(md(run.from))+'～'+esc(md(run.closeTo))+(run.closeTo!==run.to||run.noteExtended?'・終わりの日は備考から':'')+'（'+esc(plan.label||'')+'）。カレンダーの出荷不可から自動で作っています。お客様の地域に合わせて選んでください。</p>'
    +'<div class="mailCopyOptions">'
    +['1','2'].map(k=>{const t=k==='1'?t1:t2;return '<section><div class="mailCopyRow"><strong>'+k+'日地域</strong><button type="button" class="primary" data-mail-copy="'+k+'"'+(t?'':' disabled')+'>コピー</button></div>'+(t?'<textarea readonly rows="9" data-mail-text="'+k+'">'+esc(t)+'</textarea>':'<p class="mailCopyNone">この休みの長さでは、'+k+'日地域のお届けに影響がないため、ご案内は不要です。</p>')+'</section>'}).join('')
    +'</div><p id="mailCopyStatus" class="mailCopyStatus" role="status"></p>';
