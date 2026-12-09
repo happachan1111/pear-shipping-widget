@@ -470,6 +470,23 @@ async function withLock(env, now, fn) {
 const kvGet = async (env, k) => (await env.DB.prepare('SELECT v FROM portal_notify_kv WHERE k=?').bind(k).first())?.v ?? null;
 const kvSet = (env, k, v) => env.DB.prepare('INSERT INTO portal_notify_kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, v).run();
 
+const MORNING_HOUR = 9;
+const SCHEDULE_NAMES = { operations_schedule: '', mothers_day_schedule: '母の日', fathers_day_schedule: '父の日', respect_for_aged_day_schedule: '敬老の日', valentine_white_day_schedule: 'バレンタイン', white_day_schedule: 'ホワイトデー', pear_operations_schedule: '梨・柿', crab_operations_schedule: 'カニ' };
+/** 今日の予定（運営カレンダー）。終わったもの・消したものは除く。複数日の予定は期間中ずっと出す */
+export function todaysSchedules(rows, today) {
+  const out = [];
+  for (const r of rows) {
+    if (!(r.record_type in SCHEDULE_NAMES) && !/_schedule$/.test(r.record_type)) continue;
+    const m = memoOf(r); if (m.deleted || m.done) continue;
+    const end = m.endDate && m.endDate >= r.date ? m.endDate : r.date;
+    if (!(r.date <= today && today <= end)) continue;
+    const ev = SCHEDULE_NAMES[r.record_type] ? '［' + SCHEDULE_NAMES[r.record_type] + '］' : '';
+    const t = String(m.title || m.category || r.partner || '予定').replace(/\s+/g, ' ').trim();
+    out.push(ev + (m.partner && !t.includes(m.partner) ? m.partner + '｜' : '') + t);
+  }
+  return [...new Set(out)];
+}
+
 /** どの記録を通知するか（種類→表示名・開く画面） */
 export function watchOf(row) {
   const t = String(row.record_type || '');
@@ -502,7 +519,8 @@ async function checkChangesLocked(env, now) {
   const events = [];
   // 1. 共有データ
   const r = await fetch(conf(env, 'DATA_API').replace(/\/$/, '') + '/orders/data');
-  const rows = ((await r.json()).rows || []).filter(watchOf);
+  const allRows = (await r.json()).rows || [];
+  const rows = allRows.filter(watchOf);
   const prevRows = (await env.DB.prepare('SELECT id, updated_at, info FROM portal_notify_snapshot').all()).results;
   const prev = new Map(prevRows.map(x => [x.id, x.updated_at])), prevInfo = new Map(prevRows.map(x => [x.id, x.info]));
   const first = !(await kvGet(env, 'snapshot_ready'));
@@ -537,9 +555,18 @@ async function checkChangesLocked(env, now) {
     await kvSet(env, 'changelog_seen', JSON.stringify([...done].slice(-200)));
     if (firstLog) await kvSet(env, 'changelog_ready', String(now));
   } catch (e) { console.error('changelog', e); }
+  // 3. 朝9時（日本時間）に、今日の予定をまとめて1回だけ知らせる
+  try {
+    const today = isoJST(new Date(now)), hour = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', hour12: false }).format(new Date(now));
+    if (hour >= MORNING_HOUR && hour < MORNING_HOUR + 3 && (await kvGet(env, 'morning_sent')) !== today) {
+      await kvSet(env, 'morning_sent', today);
+      const list = todaysSchedules(allRows, today);
+      if (list.length) events.push({ kind: 'today', label: '今日の予定', route: '#calendar', title: list.length + '件：' + list.join('、'), action: '', row_updated_at: 0, long: true });
+    }
+  } catch (e) { console.error('morning', e); }
   await kvSet(env, 'last_check', String(now));
-  const real = events.filter(e => e.action || e.kind === 'update');
-  for (const e of real) await env.DB.prepare('INSERT INTO portal_notify_events (at, kind, label, title, route, action, row_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(now, e.kind, e.label, e.title, e.route, e.action, e.row_updated_at).run();
+  const real = events.filter(e => e.action || e.kind === 'update' || e.kind === 'today');
+  for (const e of real) await env.DB.prepare('INSERT INTO portal_notify_events (at, kind, label, title, route, action, row_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(now, e.kind, e.label, String(e.title).slice(0, e.long ? 400 : 80), e.route, e.action, e.row_updated_at).run();
   await env.DB.prepare('DELETE FROM portal_notify_events WHERE id <= (SELECT MAX(id) - 300 FROM portal_notify_events)').run();
   let sent = 0;
   if (real.length) sent = await sendPushAll(env, now);
