@@ -86,3 +86,5 @@ Cloudflare Workers AI の無料枠（1日 10,000 Neurons）を使います。**�
 - 自分で保存した変更は通知しません（保存した時刻から判定）。
 - ポータルを更新したときは、`portal/changelog.json` の先頭に1件足すと「ポータルが新しくなりました」と通知されます。
 - 使う D1 の表：`portal_notify_snapshot`・`portal_notify_events`・`portal_push_subs`・`portal_notify_kv`（既存のデータには触れません）。
+- ポータルで保存すると、その直後に `/push/kick` で Worker に合図し、すぐに変更を調べて通知します（数秒で届く）。Cron は合図が届かなかったときの予備です（1分ごと `* * * * *` か 5分ごと `*/5 * * * *`）。
+- 🔔の「通知のテスト」で、その端末にだけテストの通知を送れます（届かないときの切り分け用）。
