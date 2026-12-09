@@ -114,8 +114,8 @@
    const dateRow=plan.sheets[0].cells[plan.dateRow]||[],last=new Set([addDays(run.to,-1),run.to]);
    const twoDay=[];void last;void dateRow;
    const all=[];for(let c=run.start;c<=run.end;c++)if(!twoDay.includes(c))all.push(c);
-   // お届けできない日の線：N日地域は 休みの初日+N ～ 最終日+N（✉の案内文と同じ計算）
-   const lines=[1,2].map(n=>{const f=addDays(run.from,n),t=addDays(run.closeTo||run.to,n),cols=[];for(let c=1;c<=plan.dateCols;c++){const d=String(dateRow[c]?.v||'').slice(0,10);if(d&&d>=f&&d<=t)cols.push(c)}return {n,cols}});
+   // お届けできない日の線：黄色（出荷不可）の後ろで、まだお届けできない日だけ。N日地域は 最終日+1 ～ 最終日+N（✉の案内文と同じ計算）
+   const lines=[1,2].map(n=>{const e=run.closeTo||run.to,f=addDays(e,1),t=addDays(e,n),cols=[];for(let c=1;c<=plan.dateCols;c++){const d=String(dateRow[c]?.v||'').slice(0,10);if(d&&d>=f&&d<=t)cols.push(c)}return {n,cols}});
    for(const table of tables){
     if(run.label.includes('月'))overlay(grid,table,run.r,all,'closedRunLabel',run.label);
     for(const l of lines)if(l.cols.length)overlay(grid,table,run.r,l.cols,'deliveryLine d'+l.n,'',l.n===1?{bottom:8,height:4}:{bottom:2,height:4});
