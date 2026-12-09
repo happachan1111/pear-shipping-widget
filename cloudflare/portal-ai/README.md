@@ -89,3 +89,25 @@ Cloudflare Workers AI の無料枠（1日 10,000 Neurons）を使います。**�
 - ポータルで保存すると、その直後に `/push/kick` で Worker に合図し、すぐに変更を調べて通知します（数秒で届く）。Cron は合図が届かなかったときの予備です（1分ごと `* * * * *` か 5分ごと `*/5 * * * *`）。
 - 🔔の「通知のテスト」で、その端末にだけテストの通知を送れます（届かないときの切り分け用）。
 - 毎朝9時（日本時間）に、運営カレンダーの「今日の予定」（完了・削除したものを除く。複数日の予定は期間中ずっと）をまとめて1回お知らせします。予定がない日は送りません。
+
+## Dropbox 連携（ファイルを見る・開く・添付する）
+ポータルの「ファイル（Dropbox）」画面で Dropbox のフォルダを見て、ファイルを開けます。業務情報・運営カレンダーの予定に Dropbox のファイルを添付できます。**見る・開くだけで、ポータルから Dropbox のファイルを追加・変更・削除することはありません。**
+
+### 1. Dropbox でアプリを作る（無料・1回だけ）
+1. https://www.dropbox.com/developers/apps を開き、「Create app」を押します。
+2. 「Scoped access」→「**Full Dropbox**」を選び、名前（例：tearlum-portal）を付けて作成します。
+3. 「Permissions」タブで、**files.metadata.read**・**files.content.read**・**account_info.read** にチェックして「Submit」。
+4. 「Settings」タブの「OAuth 2」→「Redirect URIs」に `https://portal-ai.sasaki-8ef.workers.dev/dropbox/callback` を追加。
+5. 同じ画面の「App key」「App secret」を控えます。
+
+### 2. Worker に設定する（portal-ai →「設定」→「変数とシークレット」）
+| 名前 | 種類 | 値 |
+| --- | --- | --- |
+| `DROPBOX_APP_KEY` | シークレット | App key |
+| `DROPBOX_APP_SECRET` | シークレット | App secret |
+| `DROPBOX_FOLDERS` | テキスト | ポータルに見せるフォルダ（カンマ区切り。例 `/商品画像,/取引先資料`）。**空だと Dropbox 全体が見えます** |
+
+### 3. つなぐ（1回だけ）
+ブラウザで `https://portal-ai.sasaki-8ef.workers.dev/dropbox/connect?pass=合言葉`（AIと同じ合言葉）を開き、Dropbox の画面で「許可」を押します。「Dropbox とつながりました」と出れば完了です。
+- つないだ人の Dropbox（チームの場合はチームのフォルダも）を読みます。
+- ポータルの「ファイル」画面はログイン・合言葉なしで開けます。お客様の個人情報が入ったフォルダは `DROPBOX_FOLDERS` に入れないでください。

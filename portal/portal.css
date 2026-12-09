@@ -245,3 +245,4 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 .topbar .original{display:none!important}
 @media(max-width:1450px){.topbar .notifyBell{grid-row:2;grid-column:3;justify-self:end;align-self:center}}
 
+.navBusiness:has(+.navFiles){margin-bottom:4px}
