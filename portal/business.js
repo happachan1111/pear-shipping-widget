@@ -7,6 +7,12 @@ const actions=['キャンセル','変更','代品','その他の対応'],categor
 const categoryLabel={event:'イベント',normal:'通常'};
 const partnerAliases={'別所':'別所蒲鉾','前田':'前田水産','JA・千疋':'千疋屋'};
 const eventPartners={'母の日':['福田屋','坂根屋','日比谷花壇'],'父の日':['別所蒲鉾','山芳海産','ダイマツ','前田水産','シーライフ','RSL'],'敬老の日':['福田屋','坂根屋','RSL'],'バレンタイン':['福田屋','坂根屋'],'ホワイトデー':['福田屋','坂根屋'],'梨・柿':['広岡農場','JA琴浦','JAいなば','JA米子・あいみ','千疋屋'],'カニ':['中村商店','浜勝商店','梅吉水産','山根商店']};
+// イベントごとの取引先の並び順（ここにない取引先は後ろに名前の順）
+const partnerOrder={'母の日':['福田屋','坂根屋','日比谷花壇'],'父の日':['別所蒲鉾','山芳海産','前田水産','ダイマツ','シーライフ','RSL'],'敬老の日':['福田屋','坂根屋','RSL'],'バレンタイン':['福田屋','坂根屋'],'ホワイトデー':['福田屋','坂根屋'],'梨・柿':['JA琴浦','JAいなば','JA米子・あいみ','千疋屋','広岡農場'],'カニ':['山根商店','梅吉水産','中村商店','浜勝商店','前田水産','山芳海産']};
+const orderSort=(list,ev)=>{const o=partnerOrder[ev]||[],i=p=>{const k=o.indexOf(p);return k<0?1e9:k};return list.sort((a,b)=>i(a)-i(b)||a.localeCompare(b,'ja'))};
+// イベントで出さない取引先（「共通」はどのイベントにも出さない）
+const hiddenPartners={'*':['共通'],'敬老の日':['広岡農場'],'バレンタイン':['広岡農場'],'ホワイトデー':['広岡農場']};
+const isHidden=(p,ev)=>activeCategory==='event'&&[...(hiddenPartners['*']||[]),...(hiddenPartners[ev]||[])].includes(p);
 const norm=s=>String(s??'').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,'');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const preview=['1','true'].includes(params.get('preview'))||['1','true'].includes(params.get('readonly'));
@@ -29,7 +35,7 @@ function selectedEvents(){return [...document.querySelectorAll('#eventChecks inp
 let partnerOptions=[];
 function updatePartnerControl(preferred=''){const eventMode=$('category').value==='event',events=selectedEvents();partnerOptions=eventMode?[...new Set(events.flatMap(eventPartnerOptions))]:[...new Set(items.filter(x=>x.category==='normal').map(x=>x.partner).filter(Boolean))];if(preferred&&!partnerOptions.includes(preferred))partnerOptions.unshift(preferred);$('partner').value=preferred||'';$('partner').disabled=eventMode&&!events.length;renderPartnerMatches()}
 function renderPartnerMatches(){const q=norm($('partner').value),matches=partnerOptions.filter(p=>!q||norm(p).includes(q)).slice(0,12);$('partnerResults').innerHTML=matches.length?matches.map(p=>'<button type="button" class="partnerResult" data-value="'+esc(p)+'">'+esc(p)+'</button>').join(''):'<p class="partnerNoResult">該当する取引先はありません。入力した名称で新規登録できます。</p>';$('partnerResults').hidden=!$('partner').matches(':focus')||!partnerOptions.length}
-function partners(){const all=visibleItems();const registered=all.map(x=>x.partner).filter(Boolean);const master=activeCategory==='event'?(eventPartners[activeEventName]||[]):[];return [...new Set([...master,...registered])].sort((a,b)=>a.localeCompare(b,'ja'))}
+function partners(){const all=visibleItems().filter(x=>!isHidden(x.partner,activeEventName));const registered=all.map(x=>x.partner).filter(Boolean);const master=activeCategory==='event'?(eventPartners[activeEventName]||[]).filter(p=>!isHidden(p,activeEventName)):[];const list=[...new Set([...master,...registered])];return activeCategory==='event'?orderSort(list,activeEventName):list.sort((a,b)=>a.localeCompare(b,'ja'))}
 function render(){
  $('eventFilterField').hidden=activeCategory!=='event';$('eventTabs').innerHTML=Object.values(eventLabels).map(name=>'<button type="button" class="categoryButton '+(name===activeEventName?'selected':'')+'" data-event="'+esc(name)+'" aria-pressed="'+(name===activeEventName)+'">'+esc(name)+'</button>').join('');
  $('categoryTabs').innerHTML=categories.map(c=>'<button type="button" class="categoryButton '+(c===activeCategory?'selected':'')+'" data-category="'+c+'" aria-pressed="'+(c===activeCategory)+'">'+categoryLabel[c]+'</button>').join('');
