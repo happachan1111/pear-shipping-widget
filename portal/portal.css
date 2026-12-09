@@ -203,7 +203,7 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 .aiDialog.rare .aiMailCopy{background:#eef7fd;color:#2f77ad}
 
 /* お知らせ（🔔） */
-.notifyBell{position:absolute;top:10px;right:16px;display:flex;align-items:center;gap:5px;min-height:36px;padding:4px 12px;border:1px solid var(--line);border-radius:18px;background:#fff;color:inherit;font:inherit;font-size:13px;font-weight:700;cursor:pointer;z-index:2}
+.notifyBell{position:static;flex:0 0 auto;display:flex;align-items:center;gap:5px;min-height:36px;padding:4px 12px;border:1px solid var(--line);border-radius:18px;background:#fff;color:inherit;font:inherit;font-size:13px;font-weight:700;cursor:pointer;z-index:2}
 .notifyBell:hover{background:#f5f7f9}
 .notifyBell.hasUnread{border-color:#f0b8b0;background:#fff6f5}
 .notifyCount{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#e5383b;color:#fff;font-size:11px;line-height:20px;text-align:center}
@@ -236,9 +236,12 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 .notifyToast button{flex:none;min-height:32px;padding:2px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;font-size:12px;cursor:pointer}
 .notifyToast .notifyClose{border:0;font-size:16px;padding:2px 6px}
 @keyframes notifyIn{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
-@media(max-width:600px){.notifyBell{top:8px;right:10px;padding:4px 9px}.notifyBell .notifyLabel{display:none}}
+@media(max-width:600px){.notifyBell{padding:4px 9px}.notifyBell .notifyLabel{display:none}}
 .notifyTestRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 14px 8px}
 .notifyTestRow[hidden]{display:none}
 .notifyTest{min-height:32px;padding:2px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .notifyTestMsg{flex:1 1 180px;font-size:11px;color:#55524d}
+/* 「元の画面を開く」はなくした。お知らせは時計と同じ行・同じ高さに並べる */
+.topbar .original{display:none!important}
+@media(max-width:1450px){.topbar .notifyBell{grid-row:2;grid-column:3;justify-self:end;align-self:center}}
 
