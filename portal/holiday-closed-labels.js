@@ -75,29 +75,31 @@
 
  function getPlan(){try{return window.shippingColors?.getTable?.().plan||null}catch{return null}}
 
- function overlay(grid,table,r,cols,className,text){
+ function overlay(grid,table,r,cols,className,text,strip){
   const tds=[];
   for(const c of cols){const b=table.querySelector('.cell[data-r="'+r+'"][data-c="'+c+'"]');const td=b?.closest('td');if(td&&!tds.includes(td))tds.push(td)}
   if(!tds.length)return;
   const hb=grid.getBoundingClientRect(),a=tds[0].getBoundingClientRect(),z=tds[tds.length-1].getBoundingClientRect();
   const el=document.createElement('span');el.className=className;el.setAttribute('aria-hidden','true');
   if(text){el.textContent=text;el.title='出荷不可 '+text}
-  el.style.left=(a.left-hb.left+grid.scrollLeft)+'px';el.style.top=(a.top-hb.top+grid.scrollTop)+'px';el.style.width=(z.right-a.left)+'px';el.style.height=a.height+'px';
+  el.style.left=(a.left-hb.left+grid.scrollLeft+(strip?3:0))+'px';el.style.width=(z.right-a.left-(strip?6:0))+'px';
+  // 線（お届け不可）はセルの下の内側に細く引く。黄色やセルの選択は隠さない
+  el.style.top=(a.top-hb.top+grid.scrollTop+(strip?a.height-strip.bottom-strip.height:0))+'px';el.style.height=(strip?strip.height:a.height)+'px';
   grid.appendChild(el);
  }
 
  function ensureLegend(){
   const base=document.getElementById('closureLegend');
   if(!base||document.getElementById('twoDayLegend'))return;
-  const s=document.createElement('span');s.id='twoDayLegend';s.innerHTML='<i class="twoDaySwatch"></i> 2日地域のお届け不可（後半2日・下の赤い線）';
+  const s=document.createElement('span');s.id='twoDayLegend';s.innerHTML='<i class="lineSwatch d1"></i> お届け不可（1日地域） <i class="lineSwatch d2"></i> お届け不可（2日地域）';
   base.after(s);
  }
 
  function draw(){
   const grid=document.getElementById('grid');if(!grid)return;
-  grid.querySelectorAll('.closedRunLabel,.twoDayZone').forEach(e=>e.remove());
+  grid.querySelectorAll('.closedRunLabel,.twoDayZone,.deliveryLine').forEach(e=>e.remove());
   const plan=getPlan();if(!plan)return;
-  document.getElementById('twoDayLegend')?.remove();
+  ensureLegend();
   // 取引先名の横にメールボタン（行の高さが変わることがあるので、色やラベルの位置を測る前に置く）
   for(const inline of grid.querySelectorAll('td.vendor .supplierInline')){
    const name=inline.querySelector('.cell[data-r]');if(!name||inline.querySelector('.mailCopy'))continue;
@@ -112,8 +114,11 @@
    const dateRow=plan.sheets[0].cells[plan.dateRow]||[],last=new Set([addDays(run.to,-1),run.to]);
    const twoDay=[];void last;void dateRow;
    const all=[];for(let c=run.start;c<=run.end;c++)if(!twoDay.includes(c))all.push(c);
+   // お届けできない日の線：N日地域は 休みの初日+N ～ 最終日+N（✉の案内文と同じ計算）
+   const lines=[1,2].map(n=>{const f=addDays(run.from,n),t=addDays(run.closeTo||run.to,n),cols=[];for(let c=1;c<=plan.dateCols;c++){const d=String(dateRow[c]?.v||'').slice(0,10);if(d&&d>=f&&d<=t)cols.push(c)}return {n,cols}});
    for(const table of tables){
     if(run.label.includes('月'))overlay(grid,table,run.r,all,'closedRunLabel',run.label);
+    for(const l of lines)if(l.cols.length)overlay(grid,table,run.r,l.cols,'deliveryLine d'+l.n,'',l.n===1?{bottom:8,height:4}:{bottom:2,height:4});
    }
   }
  }
