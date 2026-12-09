@@ -8,12 +8,13 @@ self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 async function handlePush(){
  const last=await readCache('sw-last-id',null);
  let evs=[],next=last;
- try{const d=await (await fetch(API+'/push/events'+(last===null?'':'?after='+last),{cache:'no-store'})).json();evs=d.events||[];next=evs.length?Math.max(last||0,...evs.map(x=>x.id)):(last===null?d.last:last)}catch{}
+ let me='';try{me=(await self.registration.pushManager.getSubscription())?.endpoint||''}catch{}
+ try{const d=await (await fetch(API+'/push/events'+(last===null?'?':'?after='+last+'&')+'endpoint='+encodeURIComponent(me),{cache:'no-store'})).json();evs=d.events||[];next=evs.length?Math.max(last||0,...evs.map(x=>x.id)):(last===null?d.last:last)}catch{}
  await writeCache('sw-last-id',next);
  const self_=await readCache('self-writes',[]);
  evs=evs.filter(x=>!(x.row_updated_at>0&&self_.some(t=>Math.abs(x.row_updated_at-t)<90e3)));
  if(!evs.length)return;
- const say=x=>x.kind==='update'?'ポータルが新しくなりました':x.label+(x.action?'：'+x.action:'の変更');
+ const say=x=>x.kind==='test'?'ティアラムポータル：通知のテスト':x.kind==='update'?'ポータルが新しくなりました':x.label+(x.action?'：'+x.action:'の変更');
  const title=evs.length>1?'ティアラムポータル：'+evs.length+'件のお知らせ':say(evs[0]);
  const body=evs.length>1?evs.slice(0,4).map(x=>x.label+'｜'+x.title).join('\n'):evs[0].title;
  await self.registration.showNotification(title,{body,tag:'tearlum-'+evs[evs.length-1].id,icon:'ai-chars/fuuka-face.webp',badge:'ai-chars/fuuka-face.webp',data:{route:evs.length>1?'#home':evs[0].route}});
