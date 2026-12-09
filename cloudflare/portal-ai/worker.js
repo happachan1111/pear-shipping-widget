@@ -714,7 +714,9 @@ async function dbxListAll(env, path) {
   return { entries: out, more: !!d.has_more };
 }
 
-async function dropboxRoute(request, env, url, cors, okOrigin) {
+async function dropboxRoute(request, env0, url, cors, okOrigin) {
+  // 貼り付けのときに入った空白・改行は取り除く
+  const env = { ...env0, DROPBOX_APP_KEY: String(env0.DROPBOX_APP_KEY || '').trim(), DROPBOX_APP_SECRET: String(env0.DROPBOX_APP_SECRET || '').trim(), DROPBOX_FOLDERS: String(env0.DROPBOX_FOLDERS || '').trim(), PORTAL_AI_PASSCODE: String(env0.PORTAL_AI_PASSCODE || '').trim() };
   const p = url.pathname;
   const ready = !!(env.DROPBOX_APP_KEY && env.DROPBOX_APP_SECRET && env.DB);
   // ── つなぐ（管理者が1回だけ。合言葉が必要）
