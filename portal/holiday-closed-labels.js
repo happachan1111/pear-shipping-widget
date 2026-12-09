@@ -43,10 +43,11 @@
     if(on&&!start)start=c;
     if(!on&&start){
      const end=c-1,from=String(dateRow[start]?.v||'');let to=String(dateRow[end]?.v||''),noteExtended=false;
-     // 黄色のバーが基準。最後の2日は2日地域だけに影響する日で、表示する休みはその手前まで。
-     // 表の最終日まで続くときは、備考の「○日まで休み」を表示する休みの最終日とみなし、黄色の終わりをその2日後まで伸ばす
-     if(end===plan.dateCols){const until=noteUntil(rowNotes(plan,r),to);if(until&&addDays(until,TWO_DAY)>to&&daysBetween(to,until)<=31){to=addDays(until,TWO_DAY);noteExtended=true}}
-     const days=daysBetween(from,to)+1,closeTo=days>=MIN_DAYS?addDays(to,-TWO_DAY):to;
+     // 黄色のバーが基準で、バーの中の期間は塗った黄色の最初～最後をそのまま表示する。
+     // 表の最終日まで続くときは、備考の「○日まで休み」をその休みの最終日として表示する（案内文の計算では黄色の終わりをその2日後とみなす）
+     let closeTo=to;
+     if(end===plan.dateCols){const until=noteUntil(rowNotes(plan,r),from);if(until&&until>=from&&daysBetween(to,until)<=31){closeTo=until;if(addDays(until,TWO_DAY)>to){to=addDays(until,TWO_DAY);noteExtended=true}}}
+     const days=daysBetween(from,to)+1;
      if(days>=minDays)runs.push({r,start,end,days,from,to,closeTo,noteExtended,label:md(from)+'～'+md(closeTo)});
      start=0;
     }
@@ -109,7 +110,7 @@
   const tables=[...grid.querySelectorAll('table.weekTable')];
   for(const run of closedRuns(plan)){
    const dateRow=plan.sheets[0].cells[plan.dateRow]||[],last=new Set([addDays(run.to,-1),run.to]);
-   const twoDay=[];for(let c=run.start;c<=run.end;c++)if(last.has(String(dateRow[c]?.v||'')))twoDay.push(c);
+   const twoDay=[];void last;void dateRow;
    const all=[];for(let c=run.start;c<=run.end;c++)if(!twoDay.includes(c))all.push(c);
    for(const table of tables){
     if(run.label.includes('月'))overlay(grid,table,run.r,all,'closedRunLabel',run.label);

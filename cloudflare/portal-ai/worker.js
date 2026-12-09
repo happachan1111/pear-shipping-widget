@@ -323,7 +323,7 @@ export function summarizeLive(rows, now) {
   for (const p of plans) {
     const region = p.region === 'okinawa' ? '沖縄' : '山陰';
     out.push(`## 長期休暇の出荷予定 ${region} ${p.year}年 ${p.label}（表の期間 ${p.start}～${p.end}）`);
-    out.push('黄色＝出荷不可。4日以上続く黄色の最後の2日は2日地域だけお届けできない日。「表示の休み」はその2日を除いた期間。');
+    out.push('黄色＝出荷不可（塗った黄色の最初～最後がその取引先の休み）。黄色が表の最後まで続き、備考に「○日まで休み／出荷不可」とあるときは、備考の日付が休みの最終日。');
     for (const line of holidayLines(p)) out.push(line);
   }
   // 運営カレンダー（今日の7日前～45日後）
@@ -350,7 +350,7 @@ export function holidayLines(p) {
       if (on && !start) start = c;
       if (!on && start) {
         const a = String(dateRow[start]?.v || ''), b = String(dateRow[c - 1]?.v || ''), days = (c - 1) - start + 1;
-        runs.push(days >= 4 ? `${md(a)}～${md(b)}（表示の休み ${md(a)}～${md(addDays(b, -2))}）` : (a === b ? md(a) : `${md(a)}～${md(b)}`));
+        runs.push(a === b ? md(a) : `${md(a)}～${md(b)}`); void days;
         start = 0;
       }
     }
