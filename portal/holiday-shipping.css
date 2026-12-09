@@ -54,9 +54,9 @@
 .grid .closedRunLabel{position:absolute;z-index:1;display:flex;align-items:center;justify-content:center;pointer-events:none;padding:0 6px;box-sizing:border-box;font-size:13px;font-weight:700;color:#5a3a00;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media print{.grid .closedRunLabel{position:absolute}}
 /* 2日地域：連続4日以上の出荷不可の後半2日に重ねる色（黄色の上に重ね、期間ラベルの下） */
-.grid .twoDayZone{position:absolute;z-index:1;pointer-events:none;background:#F4A6A0;box-sizing:border-box}
+.grid .twoDayZone{position:absolute;z-index:1;pointer-events:none;background:#E8546A;border-radius:3px;box-sizing:border-box}
 .grid .closedRunLabel{z-index:1}
-.twoDaySwatch{display:inline-block;width:12px;height:12px;border-radius:2px;background:#F4A6A0;vertical-align:-1px;margin-left:12px}
+.twoDaySwatch{display:inline-block;width:14px;height:12px;border-radius:2px;background:#FFC000;box-shadow:inset 0 -4px 0 #E8546A;vertical-align:-1px;margin-left:12px}
 @media print{.grid .twoDayZone{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 /* 取引先名の横のメールボタンと案内文ダイアログ */
 .supplierInline>.mailCopy{flex:0 0 auto;min-height:28px;min-width:28px;padding:0 6px;border:1px solid #c8cdd2;border-radius:6px;background:#fff;color:#2274b9;font-size:14px;line-height:1;cursor:pointer}

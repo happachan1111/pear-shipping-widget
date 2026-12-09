@@ -81,14 +81,17 @@
   const hb=grid.getBoundingClientRect(),a=tds[0].getBoundingClientRect(),z=tds[tds.length-1].getBoundingClientRect();
   const el=document.createElement('span');el.className=className;el.setAttribute('aria-hidden','true');
   if(text){el.textContent=text;el.title='出荷不可 '+text}
-  el.style.left=(a.left-hb.left+grid.scrollLeft)+'px';el.style.top=(a.top-hb.top+grid.scrollTop)+'px';el.style.width=(z.right-a.left)+'px';el.style.height=a.height+'px';
+  el.style.left=(a.left-hb.left+grid.scrollLeft)+'px';el.style.width=(z.right-a.left)+'px';
+  // 2日地域の印は、セルの下の細い線だけ（黄色やセルの選択を隠さない）
+  const strip=className==='twoDayZone'?5:0;
+  el.style.top=(a.top-hb.top+grid.scrollTop+(strip?a.height-strip-1:0))+'px';el.style.height=(strip||a.height)+'px';
   grid.appendChild(el);
  }
 
  function ensureLegend(){
   const base=document.getElementById('closureLegend');
   if(!base||document.getElementById('twoDayLegend'))return;
-  const s=document.createElement('span');s.id='twoDayLegend';s.innerHTML='<i class="twoDaySwatch"></i> 2日地域のお届け不可（後半2日）';
+  const s=document.createElement('span');s.id='twoDayLegend';s.innerHTML='<i class="twoDaySwatch"></i> 2日地域のお届け不可（後半2日・下の赤い線）';
   base.after(s);
  }
 
