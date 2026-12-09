@@ -32,7 +32,7 @@
  const toastBox=document.createElement('div');toastBox.className='notifyToasts';toastBox.setAttribute('role','status');document.body.appendChild(toastBox);
  const $=s=>panel.querySelector(s);
  const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'たった今':m<60?m+'分前':m<1440?Math.round(m/60)+'時間前':new Date(t).toLocaleDateString('ja-JP',{month:'numeric',day:'numeric'})};
- const say=e=>e.kind==='update'?'ポータルが新しくなりました':e.label+(e.action?'：'+e.action:'の変更');
+ const say=e=>e.kind==='today'?'今日の予定':e.kind==='test'?'通知のテスト':e.kind==='update'?'ポータルが新しくなりました':e.label+(e.action?'：'+e.action:'の変更');
  function render(){
   const list=get(K.list,[]),unread=list.filter(x=>!x.read).length,c=bell.querySelector('.notifyCount');
   c.hidden=!unread;c.textContent=unread>99?'99+':unread;bell.classList.toggle('hasUnread',!!unread);bell.setAttribute('aria-label','お知らせ'+(unread?'（未読'+unread+'件）':''));
@@ -87,7 +87,7 @@
  // ── パソコンにも通知する（Web Push。対応していなければ、開いている間だけの通知）
  const pushOK='serviceWorker' in navigator&&'PushManager' in window;
  const b64=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
- async function reg(){return navigator.serviceWorker.register('sw.js?v=2'+(window.PORTAL_AI_URL?'&api='+encodeURIComponent(API):''),{scope:'./'})}
+ async function reg(){return navigator.serviceWorker.register('sw.js?v=3'+(window.PORTAL_AI_URL?'&api='+encodeURIComponent(API):''),{scope:'./'})}
  async function turnOn(){
   const perm=await Notification.requestPermission();if(perm!=='granted'){put(K.mode,'off');render();return}
   put(K.mode,'tab');

@@ -222,7 +222,7 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 .notifyList li.unread button{background:#fff6f5}
 .notifyList li.unread .notifyText{font-weight:700}
 .notifyKind{flex:none;padding:1px 8px;border-radius:10px;background:#e8f0f8;color:#28577f;font-size:11px;font-weight:700}
-.notifyKind.k-business{background:#eef6ee;color:#35613a}.notifyKind.k-holiday{background:#fff4d6;color:#8b5a05}.notifyKind.k-board{background:#fbeef3;color:#8f2f52}.notifyKind.k-update{background:#efe9fb;color:#5b3a99}
+.notifyKind.k-business{background:#eef6ee;color:#35613a}.notifyKind.k-holiday{background:#fff4d6;color:#8b5a05}.notifyKind.k-board{background:#fbeef3;color:#8f2f52}.notifyKind.k-update{background:#efe9fb;color:#5b3a99}.notifyKind.k-today{background:#e6f6f1;color:#1f6b55}
 .notifyText{flex:1 1 220px;min-width:0}
 .notifyText em{font-style:normal;color:#b2466b;font-size:12px}
 .notifyList time{flex:none;margin-left:auto;color:#6f6c67;font-size:11px}
