@@ -81,10 +81,7 @@
   const hb=grid.getBoundingClientRect(),a=tds[0].getBoundingClientRect(),z=tds[tds.length-1].getBoundingClientRect();
   const el=document.createElement('span');el.className=className;el.setAttribute('aria-hidden','true');
   if(text){el.textContent=text;el.title='出荷不可 '+text}
-  el.style.left=(a.left-hb.left+grid.scrollLeft)+'px';el.style.width=(z.right-a.left)+'px';
-  // 2日地域の印は、セルの下の細い線だけ（黄色やセルの選択を隠さない）
-  const strip=className==='twoDayZone'?5:0;
-  el.style.top=(a.top-hb.top+grid.scrollTop+(strip?a.height-strip-1:0))+'px';el.style.height=(strip||a.height)+'px';
+  el.style.left=(a.left-hb.left+grid.scrollLeft)+'px';el.style.top=(a.top-hb.top+grid.scrollTop)+'px';el.style.width=(z.right-a.left)+'px';el.style.height=a.height+'px';
   grid.appendChild(el);
  }
 
@@ -99,7 +96,7 @@
   const grid=document.getElementById('grid');if(!grid)return;
   grid.querySelectorAll('.closedRunLabel,.twoDayZone').forEach(e=>e.remove());
   const plan=getPlan();if(!plan)return;
-  ensureLegend();
+  document.getElementById('twoDayLegend')?.remove();
   // 取引先名の横にメールボタン（行の高さが変わることがあるので、色やラベルの位置を測る前に置く）
   for(const inline of grid.querySelectorAll('td.vendor .supplierInline')){
    const name=inline.querySelector('.cell[data-r]');if(!name||inline.querySelector('.mailCopy'))continue;
@@ -115,7 +112,6 @@
    const twoDay=[];for(let c=run.start;c<=run.end;c++)if(last.has(String(dateRow[c]?.v||'')))twoDay.push(c);
    const all=[];for(let c=run.start;c<=run.end;c++)if(!twoDay.includes(c))all.push(c);
    for(const table of tables){
-    overlay(grid,table,run.r,twoDay,'twoDayZone');
     if(run.label.includes('月'))overlay(grid,table,run.r,all,'closedRunLabel',run.label);
    }
   }
