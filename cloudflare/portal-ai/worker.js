@@ -19,6 +19,8 @@
 //   ANTHROPIC_API_KEY   … AI_PROVIDER=anthropic のとき必要
 //   OPENAI_API_KEY      … AI_PROVIDER=openai のとき必要（シークレット）
 //   MONTHLY_LIMIT       … Claude・ChatGPT で1か月に答える質問の上限（回）。省略時 300。0 なら止める
+//   DROPBOX_APP_KEY / DROPBOX_APP_SECRET … Dropbox 連携（シークレット）。設定後 /dropbox/connect?pass=合言葉 を開いて許可する
+//   DROPBOX_FOLDERS     … ポータルから見せる Dropbox のフォルダ（カンマ区切り。例 /商品画像,/取引先資料）。空なら Dropbox 全体
 //   MODEL               … 使うモデル名。workers は省略時 @cf/google/gemma-4-26b-a4b-it、anthropic は省略時 claude-sonnet-5-5、openai は必須
 
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
@@ -58,6 +60,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname.startsWith('/push/')) return await pushRoute(request, env, url, cors, okOrigin);
+      if (url.pathname.startsWith('/dropbox/')) return await dropboxRoute(request, env, url, cors, okOrigin);
       if (url.pathname !== '/chat' || request.method !== 'POST') return json({ error: 'not_found' }, cors, 404);
       if (!okOrigin) return json({ error: 'forbidden_origin', message: 'このサイトからは利用できません。' }, cors, 403);
       if (!env.PORTAL_AI_PASSCODE || !sameText(request.headers.get('X-Portal-Pass') || '', env.PORTAL_AI_PASSCODE))
@@ -658,4 +661,130 @@ async function sendPushAll(env, now) {
   }
   await env.DB.prepare('DELETE FROM portal_push_subs WHERE fails >= 20').run();
   return ok;
+}
+
+// ───────── Dropbox 連携（見る・開くだけ。書き込み・削除はしない） ─────────
+let dbxToken = { value: '', exp: 0 }, dbxRoot = undefined;
+const DBX_REDIRECT = url => url.origin + '/dropbox/callback';
+export function dbxFolders(env) { return String(env.DROPBOX_FOLDERS || '').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean).map(s => s.startsWith('/') ? s : '/' + s); }
+/** 見せてよい場所か（DROPBOX_FOLDERS の中だけ。".." などは使わせない） */
+export function dbxAllowed(env, path) {
+  const p = String(path || '');
+  if (p && (!p.startsWith('/') || /(^|\/)\.\.?(\/|$)/.test(p) || /[\u0000-\u001f]/.test(p))) return false;
+  const roots = dbxFolders(env);
+  if (!roots.length) return true;
+  const lp = p.toLowerCase();
+  return roots.some(r => lp === r.toLowerCase() || lp.startsWith(r.toLowerCase() + '/'));
+}
+async function dbxAccess(env) {
+  if (dbxToken.value && Date.now() < dbxToken.exp - 60e3) return dbxToken.value;
+  const saved = JSON.parse((await kvGet(env, 'dropbox')) || 'null');
+  if (!saved?.refresh_token) throw Object.assign(new Error('not_connected'), { code: 'not_connected' });
+  const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: 'Basic ' + btoa(env.DROPBOX_APP_KEY + ':' + env.DROPBOX_APP_SECRET) }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: saved.refresh_token }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) { console.error('dropbox token', r.status, JSON.stringify(d).slice(0, 200)); throw Object.assign(new Error('token'), { code: r.status === 400 ? 'not_connected' : 'upstream' }); }
+  dbxToken = { value: d.access_token, exp: Date.now() + (Number(d.expires_in) || 14400) * 1000 };
+  return dbxToken.value;
+}
+/** Dropbox Business のチームフォルダも見えるよう、チームの一番上を基準にする */
+async function dbxPathRoot(env, token) {
+  if (dbxRoot !== undefined) return dbxRoot;
+  try {
+    const r = await fetch('https://api.dropboxapi.com/2/users/get_current_account', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+    const d = await r.json();
+    const ri = d.root_info;
+    dbxRoot = ri && ri.root_namespace_id && ri.root_namespace_id !== ri.home_namespace_id ? JSON.stringify({ '.tag': 'root', root: ri.root_namespace_id }) : '';
+  } catch { dbxRoot = ''; }
+  return dbxRoot;
+}
+async function dbxApi(env, endpoint, body) {
+  const token = await dbxAccess(env), root = await dbxPathRoot(env, token);
+  const r = await fetch('https://api.dropboxapi.com/2/' + endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(root ? { 'Dropbox-API-Path-Root': root } : {}) }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { console.error('dropbox', endpoint, r.status, JSON.stringify(d).slice(0, 300)); throw Object.assign(new Error('dropbox ' + r.status), { code: /not_found/.test(JSON.stringify(d)) ? 'not_found' : 'upstream', status: r.status }); }
+  return d;
+}
+const dbxEntry = e => ({ type: e['.tag'] === 'folder' ? 'folder' : 'file', name: e.name, path: e.path_display, size: e.size ?? null, modified: e.server_modified || null });
+const htmlPage = (title, body) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font-family:sans-serif;max-width:560px;margin:40px auto;padding:0 16px;line-height:1.7"><h1 style="font-size:20px">${title}</h1>${body}</body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+
+async function dbxListAll(env, path) {
+  let d = await dbxApi(env, 'files/list_folder', { path: path === '/' ? '' : path, limit: 500 });
+  const out = d.entries.slice();
+  for (let i = 0; i < 4 && d.has_more; i++) { d = await dbxApi(env, 'files/list_folder/continue', { cursor: d.cursor }); out.push(...d.entries); }
+  return { entries: out, more: !!d.has_more };
+}
+
+async function dropboxRoute(request, env0, url, cors, okOrigin) {
+  // 貼り付けのときに入った空白・改行は取り除く
+  const env = { ...env0, DROPBOX_APP_KEY: String(env0.DROPBOX_APP_KEY || '').trim(), DROPBOX_APP_SECRET: String(env0.DROPBOX_APP_SECRET || '').trim(), DROPBOX_FOLDERS: String(env0.DROPBOX_FOLDERS || '').trim(), PORTAL_AI_PASSCODE: String(env0.PORTAL_AI_PASSCODE || '').trim() };
+  const p = url.pathname;
+  const ready = !!(env.DROPBOX_APP_KEY && env.DROPBOX_APP_SECRET && env.DB);
+  // ── つなぐ（管理者が1回だけ。合言葉が必要）
+  if (p === '/dropbox/connect') {
+    if (!ready) return htmlPage('Dropbox の設定がまだです', '<p>Worker に DROPBOX_APP_KEY と DROPBOX_APP_SECRET（シークレット）、D1 のバインド DB を設定してください。</p>');
+    if (!env.PORTAL_AI_PASSCODE || !sameText(url.searchParams.get('pass') || '', env.PORTAL_AI_PASSCODE)) return htmlPage('合言葉が違います', '<p>アドレスの最後の <code>?pass=</code> のあとに、AIと同じ合言葉を入れて開き直してください。</p>');
+    await notifyTables(env);
+    const state = b64u(crypto.getRandomValues(new Uint8Array(16)));
+    await kvSet(env, 'dropbox_state', JSON.stringify({ state, at: Date.now() }));
+    const q = new URLSearchParams({ client_id: env.DROPBOX_APP_KEY, response_type: 'code', token_access_type: 'offline', redirect_uri: DBX_REDIRECT(url), state });
+    return Response.redirect('https://www.dropbox.com/oauth2/authorize?' + q, 302);
+  }
+  if (p === '/dropbox/callback') {
+    if (!ready) return htmlPage('Dropbox の設定がまだです', '');
+    await notifyTables(env);
+    const saved = JSON.parse((await kvGet(env, 'dropbox_state')) || 'null');
+    if (!saved || saved.state !== url.searchParams.get('state') || Date.now() - saved.at > 15 * 60e3) return htmlPage('もう一度つないでください', '<p>時間が経ったか、別の画面から開かれました。/dropbox/connect からやり直してください。</p>');
+    if (url.searchParams.get('error')) return htmlPage('許可されませんでした', '<p>Dropbox の画面で「許可」を押すと、つながります。</p>');
+    const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: 'Basic ' + btoa(env.DROPBOX_APP_KEY + ':' + env.DROPBOX_APP_SECRET) }, body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: DBX_REDIRECT(url) }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.refresh_token) { console.error('dropbox code', r.status, JSON.stringify(d).slice(0, 200)); return htmlPage('つなげませんでした', '<p>もう一度 /dropbox/connect からやり直してください。</p>'); }
+    await kvSet(env, 'dropbox', JSON.stringify({ refresh_token: d.refresh_token, account_id: d.account_id || '', at: Date.now() }));
+    await kvSet(env, 'dropbox_state', '{}');
+    dbxToken = { value: d.access_token || '', exp: Date.now() + (Number(d.expires_in) || 14400) * 1000 }; dbxRoot = undefined;
+    return htmlPage('Dropbox とつながりました', '<p>このページは閉じてかまいません。ポータルの「ファイル」画面から Dropbox のファイルを見られます。</p>');
+  }
+  // ── 見る（ポータルの画面から）
+  if (!okOrigin) return json({ error: 'forbidden_origin' }, cors, 403);
+  if (!ready) return json({ error: 'not_configured', message: 'Dropbox の設定がまだです。' }, cors, 503);
+  await notifyTables(env);
+  try {
+    if (p === '/dropbox/roots' && request.method === 'GET') {
+      const roots = dbxFolders(env);
+      if (!(await kvGet(env, 'dropbox'))) return json({ error: 'not_connected', message: 'Dropbox とまだつながっていません。管理者が接続してください。' }, cors, 409);
+      return json({ roots: roots.length ? roots.map(r => ({ type: 'folder', name: r.split('/').pop(), path: r })) : null }, cors);
+    }
+    if (p === '/dropbox/list' && request.method === 'GET') {
+      const path = url.searchParams.get('path') || '';
+      const roots = dbxFolders(env);
+      if (!path || path === '/') {
+        if (roots.length) return json({ path: '', entries: roots.map(r => ({ type: 'folder', name: r.split('/').pop(), path: r, size: null, modified: null })) }, cors);
+      } else if (!dbxAllowed(env, path)) return json({ error: 'forbidden', message: 'このフォルダは見られません。' }, cors, 403);
+      const { entries, more } = await dbxListAll(env, path || '/');
+      const list = entries.filter(e => e['.tag'] !== 'deleted').map(dbxEntry).sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name, 'ja') : a.type === 'folder' ? -1 : 1));
+      return json({ path, entries: list, more }, cors);
+    }
+    if (p === '/dropbox/search' && request.method === 'GET') {
+      const q = String(url.searchParams.get('q') || '').trim().slice(0, 100), path = url.searchParams.get('path') || '';
+      if (!q) return json({ entries: [] }, cors);
+      const scopes = path ? [path] : (dbxFolders(env).length ? dbxFolders(env) : ['']);
+      if (path && !dbxAllowed(env, path)) return json({ error: 'forbidden' }, cors, 403);
+      const out = [];
+      for (const sc of scopes.slice(0, 5)) {
+        const d = await dbxApi(env, 'files/search_v2', { query: q, options: { path: sc, max_results: 50, file_status: 'active' } });
+        for (const m of d.matches || []) { const md_ = m.metadata?.metadata; if (md_ && dbxAllowed(env, md_.path_display)) out.push(dbxEntry(md_)); }
+      }
+      return json({ entries: out.slice(0, 100) }, cors);
+    }
+    if (p === '/dropbox/link' && request.method === 'GET') {
+      const path = url.searchParams.get('path') || '';
+      if (!path || !dbxAllowed(env, path)) return json({ error: 'forbidden', message: 'このファイルは開けません。' }, cors, 403);
+      const d = await dbxApi(env, 'files/get_temporary_link', { path });
+      return json({ link: d.link, name: d.metadata?.name || '' }, cors);
+    }
+  } catch (e) {
+    if (e.code === 'not_connected') return json({ error: 'not_connected', message: 'Dropbox とまだつながっていません。管理者が接続してください。' }, cors, 409);
+    if (e.code === 'not_found') return json({ error: 'not_found', message: 'ファイルやフォルダが見つかりません（移動・削除された可能性があります）。' }, cors, 404);
+    return json({ error: 'upstream', message: 'Dropbox から読み込めませんでした。少し待ってからお試しください。' }, cors, 502);
+  }
+  return json({ error: 'not_found' }, cors, 404);
 }

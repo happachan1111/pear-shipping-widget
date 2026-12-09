@@ -1,0 +1,21 @@
+:root{font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP",sans-serif;color:#253241;background:#f5f7f9}*{box-sizing:border-box}body{margin:0}
+main{max-width:1120px;margin:auto;padding:24px 22px 56px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}h1{font-size:25px;margin:0}header p{color:#647383;margin:5px 0 0}
+button{font:inherit;background:#fff;color:#24577a;border:1px solid #cbd5de;border-radius:9px;padding:8px 13px;min-height:40px;cursor:pointer}
+.caution{padding:10px 14px;background:#fff8e7;border:1px solid #eed6a2;border-radius:9px;font-size:13px;color:#66491d;line-height:1.6}
+.pickNote{padding:10px 14px;background:#e8f1f9;border:1px solid #bcd3e6;border-radius:9px;font-weight:700;color:#24577a}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:14px 0 8px;font-size:14px}
+.crumbs button{min-height:32px;padding:4px 10px;border-color:transparent;background:transparent;font-weight:700}
+.crumbs button:hover{background:#e8eef3}.crumbs span{color:#93a0ab}
+.search{display:flex;gap:8px;margin:0 0 10px}.search input{flex:1;min-width:0;font:inherit;padding:8px 12px;border:1px solid #cbd5de;border-radius:9px;min-height:40px}
+.status{font-size:13px;color:#647383;margin:6px 0}.status.error{color:#b4372f;font-weight:700}
+.list{list-style:none;margin:0;padding:0;background:#fff;border:1px solid #dce3e8;border-radius:12px;overflow:hidden}
+.list li+li{border-top:1px solid #edf1f4}
+.row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 14px;border:0;border-radius:0;background:transparent;color:#253241;text-align:left}
+.row:hover{background:#f4f8fb}.row .icon{flex:none;width:28px;font-size:20px;text-align:center}
+.row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.row .where{display:block;font-size:11px;color:#93a0ab;font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.row .meta{flex:none;font-size:12px;color:#647383;text-align:right;min-width:120px}
+.row .pick{flex:none;min-height:32px;padding:3px 12px;background:#2672ae;color:#fff;border-color:#2672ae;font-weight:700;font-size:12px}
+.empty{padding:22px;text-align:center;color:#647383}
+@media(max-width:600px){main{padding:16px 12px 40px}.row .meta{min-width:0;font-size:11px}.row .meta .date{display:none}}
