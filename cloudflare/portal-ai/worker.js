@@ -61,6 +61,7 @@ export default {
     try {
       if (url.pathname.startsWith('/push/')) return await pushRoute(request, env, url, cors, okOrigin);
       if (url.pathname.startsWith('/dropbox/')) return await dropboxRoute(request, env, url, cors, okOrigin);
+      if (url.pathname === '/jmotto/events') return await jmottoRoute(request, env, url, cors, okOrigin);
       if (url.pathname !== '/chat' || request.method !== 'POST') return json({ error: 'not_found' }, cors, 404);
       if (!okOrigin) return json({ error: 'forbidden_origin', message: 'このサイトからは利用できません。' }, cors, 403);
       if (!env.PORTAL_AI_PASSCODE || !sameText(request.headers.get('X-Portal-Pass') || '', env.PORTAL_AI_PASSCODE))
@@ -787,4 +788,115 @@ async function dropboxRoute(request, env0, url, cors, okOrigin) {
     return json({ error: 'upstream', message: 'Dropbox から読み込めませんでした。少し待ってからお試しください。' }, cors, 502);
   }
   return json({ error: 'not_found' }, cors, 404);
+}
+
+
+// ───────── J-MOTTO（Googleカレンダー経由）の予定を読むだけ ─────────
+// シークレット JMOTTO_ICS_URL に、Googleカレンダーの「iCal形式の非公開URL」を入れる。
+// 返すのは 日付・時刻・件名・場所 だけ（説明文や参加者は返さない）。
+let icsCache = { at: 0, url: '', events: null };
+const ICS_TTL = 10 * 60e3;
+async function jmottoRoute(request, env, url, cors, okOrigin) {
+  if (request.method !== 'GET') return json({ error: 'not_found' }, cors, 404);
+  if (!okOrigin) return json({ error: 'forbidden_origin' }, cors, 403);
+  const src = String(env.JMOTTO_ICS_URL || '').trim();
+  if (!src) return json({ configured: false, events: [] }, cors);
+  if (!/^https:\/\/calendar\.google\.com\/calendar\/ical\//.test(src)) return json({ configured: false, error: 'bad_url', message: 'JMOTTO_ICS_URL は Googleカレンダーの「iCal形式の非公開URL」を入れてください。', events: [] }, cors);
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('from') || '') ? url.searchParams.get('from') : jstDate(Date.now() - 62 * 864e5);
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('to') || '') ? url.searchParams.get('to') : jstDate(Date.now() + 400 * 864e5);
+  try {
+    if (!icsCache.events || icsCache.url !== src || Date.now() - icsCache.at > ICS_TTL || url.searchParams.get('fresh') === '1') {
+      const r = await fetch(src, { headers: { 'User-Agent': 'tearlum-portal' }, cf: { cacheTtl: 300 } });
+      if (!r.ok) throw Error('ics ' + r.status);
+      icsCache = { at: Date.now(), url: src, events: parseIcs(await r.text()) };
+    }
+    const out = [];
+    for (const ev of icsCache.events) for (const o of expandEvent(ev, from, to)) out.push(o);
+    out.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+    return json({ configured: true, updatedAt: icsCache.at, events: out.slice(0, 3000) }, cors);
+  } catch (e) {
+    console.error('jmotto', e);
+    return json({ configured: true, error: 'upstream', message: 'J-MOTTOの予定を読み込めませんでした。', events: [] }, cors, 502);
+  }
+}
+function jstDate(ms) { return new Date(ms + 9 * 3600e3).toISOString().slice(0, 10); }
+function icsUnescape(v) { return String(v || '').replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim(); }
+function parseIcsDate(value, params) {
+  // 返り値: { date:'YYYY-MM-DD', time:'HH:MM'|'' , ms }
+  const v = String(value || '').trim();
+  let m = v.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m || /VALUE=DATE(?!-)/.test(params || '')) { m = m || v.match(/^(\d{4})(\d{2})(\d{2})/); const d = `${m[1]}-${m[2]}-${m[3]}`; return { date: d, time: '', ms: Date.parse(d + 'T00:00:00+09:00'), allDay: true }; }
+  m = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/);
+  if (!m) return null;
+  let ms;
+  if (m[7] === 'Z') ms = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  else ms = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) - 9 * 3600e3; // TZIDは日本時間とみなす
+  const j = new Date(ms + 9 * 3600e3).toISOString();
+  return { date: j.slice(0, 10), time: j.slice(11, 16), ms, allDay: false };
+}
+function parseIcs(text) {
+  const lines = String(text).replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
+  const events = []; let cur = null;
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') { cur = { exdates: [] }; continue; }
+    if (line === 'END:VEVENT') { if (cur && cur.start && (cur.status || '') !== 'CANCELLED') events.push(cur); cur = null; continue; }
+    if (!cur) continue;
+    const i = line.indexOf(':'); if (i < 0) continue;
+    const head = line.slice(0, i), value = line.slice(i + 1), [name, ...ps] = head.split(';'), params = ps.join(';');
+    if (name === 'UID') cur.uid = value;
+    else if (name === 'SUMMARY') cur.title = icsUnescape(value);
+    else if (name === 'LOCATION') cur.location = icsUnescape(value);
+    else if (name === 'STATUS') cur.status = value;
+    else if (name === 'CLASS') cur.cls = value;
+    else if (name === 'DTSTART') cur.start = parseIcsDate(value, params);
+    else if (name === 'DTEND') cur.end = parseIcsDate(value, params);
+    else if (name === 'RRULE') cur.rrule = Object.fromEntries(value.split(';').map(x => x.split('=')));
+    else if (name === 'RECURRENCE-ID') cur.recurrenceId = parseIcsDate(value, params);
+    else if (name === 'EXDATE') for (const x of value.split(',')) { const d = parseIcsDate(x, params); if (d) cur.exdates.push(d.date); }
+  }
+  // 繰り返しの一部だけ変更された予定（RECURRENCE-ID）は、元の繰り返しからその日を外す
+  const moved = new Map();
+  for (const e of events) if (e.recurrenceId && e.uid) { if (!moved.has(e.uid)) moved.set(e.uid, []); moved.get(e.uid).push(e.recurrenceId.date); }
+  for (const e of events) if (e.rrule && moved.has(e.uid)) e.exdates.push(...moved.get(e.uid));
+  return events;
+}
+function expandEvent(ev, from, to) {
+  const s = ev.start, e = ev.end;
+  // 終日予定の DTEND は翌日（含まない）。時間指定は当日終わり。
+  let spanDays = 0;
+  if (e) spanDays = s.allDay ? Math.max(0, Math.round((Date.parse(e.date) - Date.parse(s.date)) / 864e5) - 1) : Math.max(0, Math.round((Date.parse(e.date) - Date.parse(s.date)) / 864e5));
+  const title = ev.cls === 'PRIVATE' || ev.cls === 'CONFIDENTIAL' ? '予定あり' : (ev.title || '（件名なし）');
+  const make = date => ({ id: 'jm:' + (ev.uid || title) + ':' + date, date, endDate: addDays(date, spanDays), time: s.allDay ? '' : s.time, endTime: !s.allDay && e ? e.time : '', title, location: ev.cls === 'PRIVATE' ? '' : (ev.location || '') });
+  const hit = d => d <= to && addDays(d, spanDays) >= from;
+  if (!ev.rrule) return hit(s.date) ? [make(s.date)] : [];
+  const r = ev.rrule, freq = r.FREQ, interval = Math.max(1, +r.INTERVAL || 1), count = +r.COUNT || 0;
+  const until = r.UNTIL ? (parseIcsDate(r.UNTIL, '') || {}).date : '';
+  const byday = (r.BYDAY || '').split(',').filter(Boolean);
+  const dowMap = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+  const out = []; let n = 0, guard = 0;
+  const ex = new Set(ev.exdates);
+  const take = d => { if (until && d > until) return false; n++; if (!ex.has(d) && hit(d)) out.push(make(d)); return !(count && n >= count) && d <= to; };
+  const dow = d => new Date(d + 'T00:00:00Z').getUTCDay();
+  if (freq === 'DAILY') { let d = s.date; while (guard++ < 5000 && take(d)) d = addDays(d, interval); }
+  else if (freq === 'WEEKLY') {
+    const days = byday.length ? byday.map(x => dowMap[x.slice(-2)]).sort() : [dow(s.date)];
+    let week = addDays(s.date, -dow(s.date)), go = true;
+    while (go && guard++ < 2000) { for (const k of days) { const d = addDays(week, k); if (d < s.date) continue; if (!(go = take(d))) break; } week = addDays(week, 7 * interval); }
+  } else if (freq === 'MONTHLY' || freq === 'YEARLY') {
+    let [y, m] = s.date.split('-').map(Number); const day = +s.date.slice(8);
+    const nth = byday.length === 1 ? byday[0].match(/^(-?\d)?([A-Z]{2})$/) : null;
+    while (guard++ < 600) {
+      let d = '';
+      if (nth && nth[1]) { // 例: 第2火曜日
+        const want = dowMap[nth[2]], k = +nth[1], first = `${y}-${String(m).padStart(2, '0')}-01`, last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        if (k > 0) { const off = (want - dow(first) + 7) % 7; const dd = 1 + off + (k - 1) * 7; if (dd <= last) d = `${y}-${String(m).padStart(2, '0')}-${String(dd).padStart(2, '0')}`; }
+        else { const le = `${y}-${String(m).padStart(2, '0')}-${String(last).padStart(2, '0')}`; const off = (dow(le) - want + 7) % 7; d = addDays(le, -off + (k + 1) * 7); }
+      } else if (day <= new Date(Date.UTC(y, m, 0)).getUTCDate()) d = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (d && d >= s.date && !take(d)) break;
+      if (d > to && d) break;
+      if (freq === 'YEARLY') y += interval; else { m += interval; while (m > 12) { m -= 12; y++; } }
+      if (`${y}` > to.slice(0, 4)) break;
+    }
+  } else if (hit(s.date)) out.push(make(s.date));
+  return out;
 }
