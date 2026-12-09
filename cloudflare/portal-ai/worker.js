@@ -1,4 +1,7 @@
-// ティアラムポータルAI（Cloudflare Worker）
+// ティアラムポータルAI・通知（Cloudflare Worker）
+// ・/chat … ポータルAI（ふーか・ふーた）
+// ・/push/… と定期実行（cron）… 共有データ・ポータルの更新を5分ごとに調べ、変更をパソコンやスマホに通知する
+//   定期実行は Worker →「設定」→「トリガー」→「Cron トリガー」に */5 * * * * を追加。通知の鍵は初回に自動で作って D1 に保存する
 // 画面（portal/ai-chat.js）からの質問を受け、ポータルの使い方ガイド・業務情報・最新の共有データを添えてAIに渡す。
 // 標準は Cloudflare Workers AI の無料枠（APIキー不要）。Claude・ChatGPT の APIキーを設定すればそちらに切り替えられる。
 // APIキーはこの Worker の秘密の設定にだけ置き、画面やリポジトリには出さない。
@@ -40,19 +43,21 @@ let rulesCache = { at: 0, data: null };
 const hits = new Map();
 
 export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(checkChanges(env).catch(e => console.error('checkChanges', e))); },
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
     const allowed = conf(env, 'ALLOWED_ORIGINS').split(',').map(s => s.trim()).filter(Boolean);
     const okOrigin = allowed.includes(origin);
     const cors = {
       'Access-Control-Allow-Origin': okOrigin ? origin : 'null',
-      'Access-Control-Allow-Methods': 'POST,OPTIONS',
+      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type,X-Portal-Pass',
       'Vary': 'Origin'
     };
     if (request.method === 'OPTIONS') return new Response(null, { status: okOrigin ? 204 : 403, headers: cors });
     const url = new URL(request.url);
     try {
+      if (url.pathname.startsWith('/push/')) return await pushRoute(request, env, url, cors, okOrigin);
       if (url.pathname !== '/chat' || request.method !== 'POST') return json({ error: 'not_found' }, cors, 404);
       if (!okOrigin) return json({ error: 'forbidden_origin', message: 'このサイトからは利用できません。' }, cors, 403);
       if (!env.PORTAL_AI_PASSCODE || !sameText(request.headers.get('X-Portal-Pass') || '', env.PORTAL_AI_PASSCODE))
@@ -439,4 +444,151 @@ export function shippingTable(rules, rows, now, days = 8, back = 3) {
     lines.push(`${head}（休み:${off}・リードタイム${Number(sp.lead) || 0}日）：${cells.join('、')}`);
   }
   return lines.join('\n');
+}
+
+// ───────── 通知（変更の検出・Web Push） ─────────
+const NOTIFY_TABLES = [
+  'CREATE TABLE IF NOT EXISTS portal_notify_snapshot (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, info TEXT NOT NULL DEFAULT \'{}\')',
+  'CREATE TABLE IF NOT EXISTS portal_notify_events (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, title TEXT NOT NULL, route TEXT NOT NULL, action TEXT NOT NULL, row_updated_at INTEGER NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS portal_push_subs (endpoint TEXT PRIMARY KEY, sub TEXT NOT NULL, created_at INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS portal_notify_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)'
+];
+async function notifyTables(env) { for (const q of NOTIFY_TABLES) await env.DB.prepare(q).run(); }
+const kvGet = async (env, k) => (await env.DB.prepare('SELECT v FROM portal_notify_kv WHERE k=?').bind(k).first())?.v ?? null;
+const kvSet = (env, k, v) => env.DB.prepare('INSERT INTO portal_notify_kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, v).run();
+
+/** どの記録を通知するか（種類→表示名・開く画面） */
+export function watchOf(row) {
+  const t = String(row.record_type || '');
+  if (/_schedule$/.test(t) || t === 'portal_schedule_exclusion') return { kind: 'calendar', label: '運営カレンダー', route: '#calendar' };
+  if (t === 'portal_business_info_v1') return { kind: 'business', label: '業務情報', route: '#business' };
+  if (t === 'holiday_shipping_plan') return { kind: 'holiday', label: '長期休暇の出荷予定', route: /okinawa|沖縄/.test(row.id + row.partner) ? '#holiday-okinawa' : '#holiday-sanin' };
+  if (t === 'tool_feedback') return { kind: 'board', label: '不具合・改善の相談', route: '#home' };
+  if (t === 'pear_board_post') return { kind: 'board', label: '梨・柿の掲示板', route: '#pear' };
+  if (t === 'crab_board_post') return { kind: 'board', label: 'カニの掲示板', route: '#crab' };
+  return null;
+}
+function titleOf(row) {
+  const m = memoOf(row);
+  if (row.record_type === 'holiday_shipping_plan') return String(row.partner || '長期休暇の出荷予定').slice(0, 80);
+  if (row.record_type === 'portal_business_info_v1') return [row.partner, m.event || m.action || m.title].filter(Boolean).join('｜').slice(0, 80) || '（名前なし）';
+  const t = m.title || m.subject || m.name || '';
+  const base = String(t || row.partner || '').replace(/\s+/g, ' ').trim();
+  const who = m.partner && !base.includes(m.partner) ? m.partner + '｜' : '';
+  const day = /_schedule$/.test(row.record_type) && row.date ? md(row.date) + ' ' : '';
+  return (day + who + base).slice(0, 80) || '（名前なし）';
+}
+
+/** 5分ごと：共有データとポータルの更新履歴を調べて、変わったものを記録し、通知を送る */
+export async function checkChanges(env, now = Date.now()) {
+  if (!env.DB) return { skipped: 'no DB' };
+  await notifyTables(env);
+  const events = [];
+  // 1. 共有データ
+  const r = await fetch(conf(env, 'DATA_API').replace(/\/$/, '') + '/orders/data');
+  const rows = ((await r.json()).rows || []).filter(watchOf);
+  const prevRows = (await env.DB.prepare('SELECT id, updated_at, info FROM portal_notify_snapshot').all()).results;
+  const prev = new Map(prevRows.map(x => [x.id, x.updated_at])), prevInfo = new Map(prevRows.map(x => [x.id, x.info]));
+  const first = !(await kvGet(env, 'snapshot_ready'));
+  const seen = new Set();
+  for (const row of rows) {
+    seen.add(row.id);
+    const before = prev.get(row.id), up = Number(row.updated_at) || 0;
+    if (before === up) continue;
+    const w = watchOf(row), title = titleOf(row);
+    if (!first) {
+      const deleted = !!memoOf(row).deleted;
+      events.push({ ...w, title, action: before === undefined ? (deleted ? '' : '追加') : (deleted ? '削除' : '更新'), row_updated_at: up });
+    }
+    await env.DB.prepare('INSERT INTO portal_notify_snapshot (id, updated_at, info) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at, info=excluded.info').bind(row.id, up, JSON.stringify({ ...w, title })).run();
+  }
+  for (const [id] of prev) if (!seen.has(id)) {
+    let info = {}; try { info = JSON.parse(prevInfo.get(id) || '{}'); } catch {}
+    if (!first && info.label) events.push({ kind: info.kind, label: info.label, route: info.route, title: info.title || '', action: '削除', row_updated_at: now });
+    await env.DB.prepare('DELETE FROM portal_notify_snapshot WHERE id=?').bind(id).run();
+  }
+  if (first) await kvSet(env, 'snapshot_ready', String(now));
+  // 2. ポータルの更新履歴（portal/changelog.json）
+  try {
+    const log = JSON.parse(await getText(conf(env, 'SITE_BASE').replace(/\/?$/, '/') + 'portal/changelog.json?t=' + now));
+    const done = new Set(JSON.parse((await kvGet(env, 'changelog_seen')) || '[]'));
+    const firstLog = !(await kvGet(env, 'changelog_ready'));
+    for (const e of (log.entries || []).slice().reverse()) {
+      if (done.has(e.id)) continue;
+      done.add(e.id);
+      if (!firstLog) events.push({ kind: 'update', label: 'ポータルの更新', route: '#home', title: String(e.title || '').slice(0, 80), action: '', row_updated_at: 0 });
+    }
+    await kvSet(env, 'changelog_seen', JSON.stringify([...done].slice(-200)));
+    if (firstLog) await kvSet(env, 'changelog_ready', String(now));
+  } catch (e) { console.error('changelog', e); }
+  await kvSet(env, 'last_check', String(now));
+  const real = events.filter(e => e.action || e.kind === 'update');
+  for (const e of real) await env.DB.prepare('INSERT INTO portal_notify_events (at, kind, label, title, route, action, row_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(now, e.kind, e.label, e.title, e.route, e.action, e.row_updated_at).run();
+  await env.DB.prepare('DELETE FROM portal_notify_events WHERE id <= (SELECT MAX(id) - 300 FROM portal_notify_events)').run();
+  let sent = 0;
+  if (real.length) sent = await sendPushAll(env, now);
+  return { events: real.length, sent, first };
+}
+
+async function pushRoute(request, env, url, cors, okOrigin) {
+  if (!env.DB) return json({ error: 'not_configured', message: '通知の設定（D1 のバインド「DB」）がまだです。' }, cors, 503);
+  await notifyTables(env);
+  const p = url.pathname;
+  if (p === '/push/events' && request.method === 'GET') {
+    const has = url.searchParams.has('after'), after = Math.max(0, Number(url.searchParams.get('after')) || 0);
+    const last = Number((await env.DB.prepare('SELECT MAX(id) m FROM portal_notify_events').first())?.m || 0);
+    const list = has ? (await env.DB.prepare('SELECT id, at, kind, label, title, route, action, row_updated_at FROM portal_notify_events WHERE id > ? ORDER BY id LIMIT 50').bind(after).all()).results : [];
+    return json({ last, events: list, checkedAt: Number(await kvGet(env, 'last_check') || 0) }, cors);
+  }
+  if (!okOrigin) return json({ error: 'forbidden_origin' }, cors, 403);
+  if (p === '/push/key' && request.method === 'GET') return json({ key: (await vapidKeys(env)).publicKey }, cors);
+  if (p === '/push/subscribe' && request.method === 'POST') {
+    const body = await request.json().catch(() => null), sub = body?.subscription;
+    if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || sub.endpoint.length > 1000) return json({ error: 'bad_request' }, cors, 400);
+    await env.DB.prepare('INSERT INTO portal_push_subs (endpoint, sub, created_at, fails) VALUES (?, ?, ?, 0) ON CONFLICT(endpoint) DO UPDATE SET sub=excluded.sub, fails=0').bind(sub.endpoint, JSON.stringify({ endpoint: sub.endpoint }), Date.now()).run();
+    return json({ ok: true }, cors);
+  }
+  if (p === '/push/unsubscribe' && request.method === 'POST') {
+    const body = await request.json().catch(() => null);
+    if (body?.endpoint) await env.DB.prepare('DELETE FROM portal_push_subs WHERE endpoint=?').bind(String(body.endpoint)).run();
+    return json({ ok: true }, cors);
+  }
+  return json({ error: 'not_found' }, cors, 404);
+}
+
+// Web Push（中身なしで送り、受け取った側が /push/events を読みに来る。暗号化が不要で、内容は通知の許可をした画面にだけ出る）
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function vapidKeys(env) {
+  const saved = await kvGet(env, 'vapid');
+  if (saved) return JSON.parse(saved);
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  const publicKey = b64u(await crypto.subtle.exportKey('raw', pair.publicKey));
+  const keys = { publicKey, jwk };
+  await env.DB.prepare('INSERT OR IGNORE INTO portal_notify_kv (k, v) VALUES (?, ?)').bind('vapid', JSON.stringify(keys)).run();
+  return JSON.parse(await kvGet(env, 'vapid'));
+}
+export async function vapidHeader(keys, endpoint, now = Date.now()) {
+  const aud = new URL(endpoint).origin;
+  const enc = o => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const unsigned = enc({ typ: 'JWT', alg: 'ES256' }) + '.' + enc({ aud, exp: Math.floor(now / 1000) + 12 * 3600, sub: 'https://happachan1111.github.io/pear-shipping-widget/' });
+  const key = await crypto.subtle.importKey('jwk', keys.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(unsigned));
+  return `vapid t=${unsigned}.${b64u(sig)}, k=${keys.publicKey}`;
+}
+async function sendPushAll(env, now) {
+  const keys = await vapidKeys(env);
+  const subs = (await env.DB.prepare('SELECT endpoint, fails FROM portal_push_subs').all()).results;
+  let ok = 0;
+  for (const s of subs) {
+    try {
+      const res = await fetch(s.endpoint, { method: 'POST', headers: { Authorization: await vapidHeader(keys, s.endpoint, now), TTL: '43200', Urgency: 'normal', 'Content-Length': '0' } });
+      if (res.status === 404 || res.status === 410) await env.DB.prepare('DELETE FROM portal_push_subs WHERE endpoint=?').bind(s.endpoint).run();
+      else if (!res.ok) { console.error('push', res.status, (await res.text()).slice(0, 200)); await env.DB.prepare('UPDATE portal_push_subs SET fails=fails+1 WHERE endpoint=?').bind(s.endpoint).run(); }
+      else ok++;
+    } catch (e) { console.error('push error', e); }
+  }
+  await env.DB.prepare('DELETE FROM portal_push_subs WHERE fails >= 20').run();
+  return ok;
 }
