@@ -1,4 +1,4 @@
-/* Dropbox の添付（業務情報・運営カレンダーで共通）
+/* Dropbox の添付（業務情報・カレンダーで共通）
    DropboxAttach.pick()  … ファイル（Dropbox）画面を小窓で開き、選んだファイル {name, path} を返す（やめたら null）
    DropboxAttach.list(el, files, {editable, onChange}) … 添付の一覧を表示（押すと開く。editable なら「外す」付き）
    ファイルを開くときは portal-ai Worker から一時リンクをもらう（見る・開くだけ） */
