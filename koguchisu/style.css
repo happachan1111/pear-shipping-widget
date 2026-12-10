@@ -18,3 +18,19 @@ body{font-size:16px}.shell{max-width:1200px}.eyebrow,.guide,.note,.vendorN,.coun
 .dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90vh;max-height:90dvh}.dialog h2{flex-shrink:0}.dialog .fields{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 4px 4px 0}.dialog .footer{position:static;flex-shrink:0;margin-top:16px;padding:12px 0 0;border-top:1px solid var(--line)}#saveError:empty,#deleteError:empty{display:none}#saveError{flex-shrink:0;max-height:80px;overflow-y:auto}
 
 .quantityHelp{font-size:14px;color:var(--muted);margin:8px 0 12px}.guide.quantity{display:flex;align-items:baseline;justify-content:center;gap:4px;white-space:nowrap;padding:6px 10px;max-width:none;width:fit-content}.guideLabel,.guideUnit{font-size:14px;font-weight:600}.guideNumber{font-size:24px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}.guide.exception{font-size:16px;color:#92501b;background:#fbebde;max-width:180px}.row{grid-template-columns:minmax(0,1fr) auto;align-items:center}@media(max-width:600px){.row{gap:8px}.guide.quantity{padding:6px 8px;gap:3px}.guide.exception{max-width:118px}}@media(prefers-color-scheme:dark){.guide.exception{color:#de9255;background:rgba(222,146,85,.13)}}
+
+/* 取引先：入力して探す */
+.vendorSelectHidden{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}
+.vendorNewHidden{display:none!important}
+.vendorSearch{display:flex;flex-direction:column;gap:4px;position:relative}
+.vendorSearch input{width:100%;box-sizing:border-box}
+.vendorResults{display:flex;flex-direction:column;max-height:200px;overflow:auto;background:#fff;border:1px solid #cbd5de;border-radius:8px;box-shadow:0 5px 16px #18334a22;padding:4px}
+.vendorResults[hidden]{display:none}
+.vendorResult{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px;padding:8px 10px;font:inherit;color:#1f2d3a;cursor:pointer}
+.vendorResult:hover,.vendorResult:focus{background:#e8f1fa;outline:none}
+.vendorResultNew{color:#1f5f99;font-weight:700;border-top:1px solid #e3e9ef;border-radius:0 0 6px 6px}
+.vendorNoResult{margin:0;padding:8px 10px;color:#5b6773;font-size:13px}
+.vendorHint{margin:0;font-size:12px;color:#1f5f99;min-height:0}
+.vendorHint:empty{display:none}
+@media (prefers-color-scheme:dark){.vendorResults{background:#1d2630;border-color:#3a4652}.vendorResult{color:#e6edf3}.vendorResult:hover,.vendorResult:focus{background:#2a3a4a}.vendorResultNew{color:#8cc4ff}.vendorHint{color:#8cc4ff}}
+.vendorResults:not([hidden])~.vendorHint{display:none}

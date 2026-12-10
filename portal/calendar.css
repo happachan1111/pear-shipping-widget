@@ -34,3 +34,7 @@ html,body{height:100%;overflow:hidden}
 
 .categoryBadge.orderNg{color:#934316;background:#fff0df;border-color:#e9b77f}@media(prefers-color-scheme:dark){.categoryBadge.orderNg{color:#ffcc99;background:#3e2c20;border-color:#976638}}
 .attachField{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.attachLabel{font-weight:700;font-size:14px}.attachMark{font-size:11px;font-weight:600;white-space:nowrap}
+
+/* ポータルの中ではサポートボタンをポータル側に出すので、中身のない下の帯は出さない */
+.inPortal .calendarSupportDock{display:none}
+.inPortal .calendarViewport{height:100dvh}

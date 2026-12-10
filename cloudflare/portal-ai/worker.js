@@ -334,7 +334,7 @@ export function summarizeLive(rows, now) {
   const today = isoJST(now), from = addDays(today, -7), to = addDays(today, 45);
   const sched = rows.filter(r => types[r.record_type] && r.date >= from && r.date <= to).sort((a, b) => a.date.localeCompare(b.date));
   if (sched.length) {
-    out.push(`## 運営カレンダー（${from}～${to}）`);
+    out.push(`## カレンダー（${from}～${to}）`);
     for (const r of sched) { const m = memoOf(r); out.push(`- ${r.date}${m.endDate && m.endDate !== r.date ? '～' + m.endDate : ''}｜${types[r.record_type]}｜${m.category || ''}｜${m.title || m.category || ''}${m.partner ? '｜' + m.partner : ''}${m.done ? '｜完了' : ''}${m.details ? '｜' + String(m.details).replace(/\s+/g, ' ').slice(0, 200) : ''}`); }
   }
   return out.join('\n');
@@ -388,7 +388,7 @@ const isHoliday = iso => { const y = +iso.slice(0, 4); if (!holidayCache.has(y))
 const isOff = (iso, off) => (off || []).some(k => k === 'holiday' ? isHoliday(iso) : WD[dow(iso)] === k);
 const norm = s => String(s || '').normalize('NFKC').replace(/[\s・･．.]/g, '').toLowerCase();
 
-/** 自社の臨時の出勤日・休業日（運営カレンダーの「通常」に「出勤」「振替休日」「休業」などと登録したもの） */
+/** 自社の臨時の出勤日・休業日（カレンダーの「通常」に「出勤」「振替休日」「休業」などと登録したもの） */
 function companyOverrides(rows) {
   const work = new Set(), off = new Set();
   for (const r of rows) {
@@ -425,7 +425,7 @@ export function shippingTable(rules, rows, now, days = 8, back = 3) {
   const nextWork = d => { let x = d; for (let i = 0; i < 30 && !companyWork(x); i++) x = addDays(x, 1); return x; };
   const today = isoJST(now), hourJST = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', hour12: false }).format(now);
   const lines = ['## 出荷日の早見表（プログラムで計算済み。出荷日・お届け日はこの表だけを使う）',
-    `今は ${mdw(today)} ${hourJST}時台。お客様の注文が「${cutoff}時まで」ならその日の発注、「${cutoff}時以降」なら次の営業日の発注になる（自社は土日祝休み。運営カレンダーの臨時出勤・振替休日も反映）。`,
+    `今は ${mdw(today)} ${hourJST}時台。お客様の注文が「${cutoff}時まで」ならその日の発注、「${cutoff}時以降」なら次の営業日の発注になる（自社は土日祝休み。カレンダーの臨時出勤・振替休日も反映）。`,
     '出荷日は「発注日から取引先の営業日で（リードタイム＋1）日目」。長期休暇の表の黄色（出荷不可）も取引先の休みとして反映済み。',
     'お届け日の目安は、出荷日の翌日（1日地域）・翌々日（2日地域）。',
     '書き方：注文日 → 9時までの注文の出荷日 ／ 9時以降の注文の出荷日'];
@@ -493,7 +493,7 @@ export function todaysSchedules(rows, today) {
 /** どの記録を通知するか（種類→表示名・開く画面） */
 export function watchOf(row) {
   const t = String(row.record_type || '');
-  if (/_schedule$/.test(t) || t === 'portal_schedule_exclusion') return { kind: 'calendar', label: '運営カレンダー', route: '#calendar' };
+  if (/_schedule$/.test(t) || t === 'portal_schedule_exclusion') return { kind: 'calendar', label: 'カレンダー', route: '#calendar' };
   if (t === 'portal_business_info_v1') return { kind: 'business', label: '業務情報', route: '#business' };
   if (t === 'holiday_shipping_plan') return { kind: 'holiday', label: '長期休暇の出荷予定', route: /okinawa|沖縄/.test(row.id + row.partner) ? '#holiday-okinawa' : '#holiday-sanin' };
   if (t === 'tool_feedback') return { kind: 'board', label: '不具合・改善の相談', route: '#home' };

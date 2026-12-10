@@ -6,7 +6,6 @@
  const app=document.getElementById('app');if(!app)return;
  const DOCKS=[
   {sel:'.supportDock .saveDock',height:d=>d.querySelector('.supportDock')?.offsetHeight},   // 長期休暇の出荷予定
-  {sel:'.calendarSupportDock',height:d=>d.querySelector('.calendarSupportDock')?.offsetHeight}, // 運営カレンダー
   {sel:'.floatingAdd',height:()=>72}                                                              // 業務情報
  ];
  let timer=0;
