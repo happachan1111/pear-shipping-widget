@@ -247,5 +247,3 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 
 .navBusiness:has(+.navFiles){margin-bottom:4px}
 
-/* ホーム：業務情報とファイル（Dropbox）を下の段に2つ並べる（パソコン・タブレット） */
-@media(min-width:601px){.homeLaunchGrid{grid-template-columns:repeat(6,minmax(0,1fr))}.homeTile:not(.homeTile-calendar){grid-column:span 2}.homeLaunchGrid .homeTile-business,.homeLaunchGrid .homeTile-files{grid-column:span 3}}
