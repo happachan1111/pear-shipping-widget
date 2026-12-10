@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>非表示・削除の管理</title>
+<link rel="stylesheet" href="manage.css?v=1">
+</head>
+<body>
+<main class="manage">
+  <header class="head">
+    <div>
+      <h1>非表示・削除の管理</h1>
+      <p class="lead">取引しなくなった取引先や、使わなくなったカレンダーの区分・イベントを、選択肢や一覧から外せます。これまでの記録は消えません。</p>
+    </div>
+    <button type="button" id="reload" class="ghost">↻ 更新</button>
+  </header>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" class="tab active" data-tab="partners" aria-selected="true">取引先</button>
+    <button type="button" role="tab" class="tab" data-tab="calendar" aria-selected="false">カレンダーの区分・イベント</button>
+  </div>
+  <div class="howto" id="howto">
+    <span><b>非表示</b>：右のスイッチで切りかえます。いつでも戻せます。</span>
+    <span><b>削除</b>：項目を<b>長押し</b>すると削除モードになり、<span class="minus" aria-hidden="true">−</span>で削除できます。</span>
+  </div>
+  <div class="editBar" id="editBar" hidden>
+    <span>削除モード：<span class="minus" aria-hidden="true">−</span>を押すと削除します。</span>
+    <button type="button" id="done" class="primary">完了</button>
+  </div>
+  <section id="partnersView" class="view">
+    <label class="search"><span>取引先を探す</span><input id="q" type="search" placeholder="例：福 と入力" autocomplete="off"></label>
+    <ul class="list" id="partnerList"></ul>
+  </section>
+  <section id="calendarView" class="view" hidden>
+    <h2>イベント</h2>
+    <ul class="list" id="eventList"></ul>
+    <h2>区分</h2>
+    <ul class="list" id="categoryList"></ul>
+  </section>
+  <details class="deleted" id="deletedBox">
+    <summary>削除したもの（<span id="deletedCount">0</span>）</summary>
+    <p class="note">削除したものは、選択肢や一覧に出ません。「元に戻す」で表示中に戻せます。</p>
+    <ul class="list" id="deletedList"></ul>
+  </details>
+  <p class="status" id="status" role="status">読み込み中…</p>
+</main>
+<dialog id="confirm" class="confirm">
+  <h2 id="confirmTitle">削除しますか？</h2>
+  <p id="confirmText"></p>
+  <div class="actions"><button type="button" id="confirmCancel">キャンセル</button><button type="button" id="confirmOk" class="danger">削除する</button></div>
+</dialog>
+<script src="hidden-items.js?v=1"></script>
+<script src="manage.js?v=1"></script>
+</body>
+</html>
