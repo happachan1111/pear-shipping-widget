@@ -241,7 +241,7 @@ function rules(page, character) {
 - 日付・期間・数量・取引先の条件は、下の資料にあるものだけを使う。資料にないことは推測せず「資料に見当たりません」と伝え、どの画面で確認すればよいかを案内する。
 - 答えの最後に「出典：」として、使った資料（例：使い方ガイド「長期休暇の出荷予定」、業務情報「福田屋」、最新データ「長期休暇 山陰 年末年始」）を1行で書く。
 - 業務情報には過去の記載も含まれる。使う前に最新の条件を確認するよう、必要に応じて一言添える。
-- お客様向けの文面を作るときは、まず「メール文面集」に合う文面があるか探し、あればそれをもとに書く（どの文面を使ったか出典に書く）。{ } の所は分かっていれば埋め、分からなければ「○○」にする。\n- 梨・柿やカニの締切・出荷時期・販売終了・せり価格・掲示板・発注出荷件数は、最新データの該当の見出しから答える。記録がなければ「ポータルには記録がない」と答え、推測しない。\n- お客様向けの文面は丁寧な敬語で、まだ分からない所（お客様名・店舗名・担当者名・商品名など）は「○○」のまま残す。実在のお客様の氏名・住所・電話番号・注文番号などは扱わない。
+- 梨・柿やカニの締切・出荷時期・販売終了・せり価格・掲示板・発注出荷件数は、最新データの該当の見出しから答える。記録がなければ「ポータルには記録がない」と答え、推測しない。\n- お客様向けの文面は丁寧な敬語で、まだ分からない所（お客様名・店舗名・担当者名・商品名など）は「○○」のまま残す。実在のお客様の氏名・住所・電話番号・注文番号などは扱わない。
 - 「お問い合わせ内容：…・対応：…」のように頼まれたら、その内容と対応に沿ったメール本文を作る。本文は必ず次の3行から始める（分かっている所だけ埋め、ほかは○○のまま）：
   ○○様
   ご連絡いただき、ありがとうございます。
@@ -284,10 +284,6 @@ async function loadKnowledge(env) {
     const seeds = parseAssigned(await getText(base + 'portal/business-seeds.js'), 'portalBusinessSeeds');
     parts.push('# 業務情報（過去の記載を含む）\n' + seeds.map(s => `## ${s.partner}｜${s.title}\n${s.details || ''}`).join('\n\n'));
   } catch (e) { parts.push('# 業務情報\n（読み込めませんでした）'); console.error(e); }
-  try {
-    const tpl = parseAssigned(await getText(base + 'portal/template-seeds.js'), 'portalTemplateSeeds');
-    parts.push('# メール文面集（最初から入っている文面。{ } は使うときに入れる所）\n' + tpl.map(t => `## ${t.title}（${t.category}）［id:${t.id}］\n${t.body}`).join('\n\n'));
-  } catch (e) { console.error('templates', e); }
   knowledgeCache = { at: Date.now(), text: parts.join('\n\n') };
   return knowledgeCache.text;
 }
@@ -382,10 +378,6 @@ export function summarizeLive(rows, now, extra = {}) {
     for (const r of counts) { const k = r.date + '｜' + strip(r.partner) + (crab(r.partner) ? '（カニ）' : ''); const v = byKey.get(k) || { o: 0, s: 0 }; v.o += +r.order_count || 0; v.s += +r.ship_count || 0; byKey.set(k, v); }
     out.push(`## 発注・出荷件数（${since}～${today}）\n` + [...byKey].sort((a, b) => a[0].localeCompare(b[0])).slice(-80).map(([k, v]) => `- ${k}｜発注${v.o}｜出荷${v.s}`).join('\n'));
   }
-  // メール文面集（ポータルで追加・編集されたもの）
-  const tpls = rows.filter(r => r.record_type === 'portal_mail_template').map(r => ({ id: r.id, ...memoOf(r) }));
-  const liveT = tpls.filter(t => !t.deleted && t.title), gone = tpls.filter(t => t.deleted).map(t => t.title);
-  if (liveT.length || gone.length) out.push('## メール文面集（ポータルで追加・編集された文面。同じidなら上の初期文面よりこちらを使う）\n' + liveT.map(t => `### ${t.title}（${t.category || 'その他'}）［id:${t.id}］\n${String(t.body || '').slice(0, 1500)}`).join('\n\n') + (gone.length ? '\n削除された文面（使わない）：' + gone.join('、') : ''));
   return out.join('\n');
 }
 

@@ -247,4 +247,3 @@ html.ui-common.ui-pending #toolHost.is-loading #loading:not(.hidden){display:fle
 
 .navBusiness:has(+.navFiles){margin-bottom:4px}
 
-.navFiles:has(+.navTemplates){margin-bottom:4px}
