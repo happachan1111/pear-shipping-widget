@@ -241,7 +241,7 @@ function rules(page, character) {
 - 日付・期間・数量・取引先の条件は、下の資料にあるものだけを使う。資料にないことは推測せず「資料に見当たりません」と伝え、どの画面で確認すればよいかを案内する。
 - 答えの最後に「出典：」として、使った資料（例：使い方ガイド「長期休暇の出荷予定」、業務情報「福田屋」、最新データ「長期休暇 山陰 年末年始」）を1行で書く。
 - 業務情報には過去の記載も含まれる。使う前に最新の条件を確認するよう、必要に応じて一言添える。
-- お客様向けの文面は丁寧な敬語で、まだ分からない所（お客様名・店舗名・担当者名・商品名など）は「○○」のまま残す。実在のお客様の氏名・住所・電話番号・注文番号などは扱わない。
+- お客様向けの文面を作るときは、まず「メール文面集」に合う文面があるか探し、あればそれをもとに書く（どの文面を使ったか出典に書く）。{ } の所は分かっていれば埋め、分からなければ「○○」にする。\n- 梨・柿やカニの締切・出荷時期・販売終了・せり価格・掲示板・発注出荷件数は、最新データの該当の見出しから答える。記録がなければ「ポータルには記録がない」と答え、推測しない。\n- お客様向けの文面は丁寧な敬語で、まだ分からない所（お客様名・店舗名・担当者名・商品名など）は「○○」のまま残す。実在のお客様の氏名・住所・電話番号・注文番号などは扱わない。
 - 「お問い合わせ内容：…・対応：…」のように頼まれたら、その内容と対応に沿ったメール本文を作る。本文は必ず次の3行から始める（分かっている所だけ埋め、ほかは○○のまま）：
   ○○様
   ご連絡いただき、ありがとうございます。
@@ -284,6 +284,10 @@ async function loadKnowledge(env) {
     const seeds = parseAssigned(await getText(base + 'portal/business-seeds.js'), 'portalBusinessSeeds');
     parts.push('# 業務情報（過去の記載を含む）\n' + seeds.map(s => `## ${s.partner}｜${s.title}\n${s.details || ''}`).join('\n\n'));
   } catch (e) { parts.push('# 業務情報\n（読み込めませんでした）'); console.error(e); }
+  try {
+    const tpl = parseAssigned(await getText(base + 'portal/template-seeds.js'), 'portalTemplateSeeds');
+    parts.push('# メール文面集（最初から入っている文面。{ } は使うときに入れる所）\n' + tpl.map(t => `## ${t.title}（${t.category}）［id:${t.id}］\n${t.body}`).join('\n\n'));
+  } catch (e) { console.error('templates', e); }
   knowledgeCache = { at: Date.now(), text: parts.join('\n\n') };
   return knowledgeCache.text;
 }
@@ -301,7 +305,12 @@ async function loadLive(env) {
     if (!rulesCache.data || Date.now() - rulesCache.at > KNOWLEDGE_TTL) rulesCache = { at: Date.now(), data: JSON.parse(await getText(conf(env, 'SITE_BASE').replace(/\/?$/, '/') + 'portal/shipping-rules.json')) };
     ship = shippingTable(rulesCache.data, rows, new Date());
   } catch (e) { console.error('shipping rules', e); }
-  liveCache = { at: Date.now(), text: [summarizeLive(rows, new Date()), ship].filter(Boolean).join('\n') };
+  const extra = { items: [], timeline: [] };
+  if (env.DB) {
+    try { extra.items = (await env.DB.prepare('SELECT source, variety, date FROM items ORDER BY date').all()).results || []; } catch (e) { console.error('items', e); }
+    try { extra.timeline = (await env.DB.prepare('SELECT source, variety, year, start, end FROM timeline WHERE hidden=0 ORDER BY start').all()).results || []; } catch (e) { console.error('timeline', e); }
+  }
+  liveCache = { at: Date.now(), text: [summarizeLive(rows, new Date(), extra), ship].filter(Boolean).join('\n') };
   return liveCache.text;
 }
 
@@ -310,8 +319,13 @@ const md = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''))
 const addDays = (iso, n) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); if (!m) return ''; return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n)).toISOString().slice(0, 10); };
 const isoJST = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(d);
 
-export function summarizeLive(rows, now) {
+export function summarizeLive(rows, now, extra = {}) {
   const out = ['# 最新データ（共有データから自動でまとめたもの）'];
+  // サポートメニュー「非表示・削除の管理」の設定
+  const hid = memoOf(rows.find(r => r.id === 'portal-hidden-settings') || {});
+  const offKeys = o => Object.entries(o || {}).filter(([, v]) => v && (v.state === 'hidden' || v.state === 'deleted')).map(([k]) => k);
+  const offEvents = new Set(offKeys(hid.calendarEvents)), offCats = new Set(offKeys(hid.calendarCategories)), offPartners = offKeys(hid.partners);
+  if (offPartners.length) out.push('## 非表示・削除にした取引先（今は取引していない可能性が高い。聞かれたらそう伝える）\n' + offPartners.join('、'));
   // 業務情報（ポータルで登録・更新されたもの）
   const biz = rows.filter(r => r.record_type === 'portal_business_info_v1').map(memoOf).filter(m => m.version === 1 && !m.deleted);
   if (biz.length) {
@@ -331,12 +345,47 @@ export function summarizeLive(rows, now) {
   }
   // 運営カレンダー（今日の7日前～45日後）
   const types = { operations_schedule: '通常', mothers_day_schedule: '母の日', fathers_day_schedule: '父の日', respect_for_aged_day_schedule: '敬老の日', valentine_white_day_schedule: 'バレンタイン', white_day_schedule: 'ホワイトデー', pear_operations_schedule: '梨・柿', crab_operations_schedule: 'カニ' };
-  const today = isoJST(now), from = addDays(today, -7), to = addDays(today, 45);
-  const sched = rows.filter(r => types[r.record_type] && r.date >= from && r.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  const evKey = { operations_schedule: 'normal', mothers_day_schedule: 'mother', fathers_day_schedule: 'father', respect_for_aged_day_schedule: 'aged', valentine_white_day_schedule: 'valentine', white_day_schedule: 'white', pear_operations_schedule: 'pear', crab_operations_schedule: 'crab' };
+  const today = isoJST(now), from = addDays(today, -14), to = addDays(today, 90);
+  const sched = rows.filter(r => types[r.record_type] && r.date >= from && r.date <= to && !offEvents.has(evKey[r.record_type]) && !offCats.has(memoOf(r).category)).sort((a, b) => a.date.localeCompare(b.date));
   if (sched.length) {
     out.push(`## カレンダー（${from}～${to}）`);
     for (const r of sched) { const m = memoOf(r); out.push(`- ${r.date}${m.endDate && m.endDate !== r.date ? '～' + m.endDate : ''}｜${types[r.record_type]}｜${m.category || ''}｜${m.title || m.category || ''}${m.partner ? '｜' + m.partner : ''}${m.done ? '｜完了' : ''}${m.details ? '｜' + String(m.details).replace(/\s+/g, ' ').slice(0, 200) : ''}`); }
   }
+  const year = +today.slice(0, 4), short = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const crab = s => /🦀/.test(String(s || ''));
+  const strip = s => String(s || '').replace(/^[^:：]*[:：]/, '').replace(/🦀\s*/g, '').trim();
+  // 梨・柿／カニの締切（受注・販売の締切カレンダー）
+  const items = (extra.items || []).filter(i => +String(i.date).slice(0, 4) >= year - 1);
+  for (const [label, list] of [['梨・柿の受注締切', items.filter(i => !crab(i.source))], ['カニの受注・発注締切', items.filter(i => crab(i.source))]]) {
+    if (list.length) out.push(`## ${label}（去年と今年）\n` + list.map(i => `- ${i.date}｜${strip(i.source)}｜${i.variety}`).join('\n'));
+  }
+  // 梨・柿の出荷時期
+  const tl = (extra.timeline || []).filter(t => +t.year >= year - 1);
+  if (tl.length) out.push('## 梨・柿の出荷時期（去年と今年）\n' + tl.map(t => `- ${t.year}年｜${t.source}｜${t.variety}｜${t.start}～${t.end}`).join('\n'));
+  // 販売終了の見込み
+  const sales = rows.filter(r => r.record_type === 'sales_end' && +String(r.date).slice(0, 4) >= year - 1).sort((a, b) => a.date.localeCompare(b.date));
+  if (sales.length) out.push('## 梨・柿の販売終了（sold＝終了、near＝間近、forecast＝見込み）\n' + sales.map(r => { const m = memoOf(r); return `- ${r.date}｜${r.partner}｜${m.product || ''}${m.spec ? ' ' + m.spec : ''}｜${m.status || ''}${m.note ? '｜' + short(m.note, 80) : ''}`; }).join('\n'));
+  // カニのせり価格（新しい順）
+  const prices = rows.filter(r => r.record_type === 'crab_auction_price').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 16);
+  if (prices.length) out.push('## カニのせり価格（新しい順。単位は記録のまま）\n' + prices.map(r => { const m = memoOf(r); return `- ${r.date}｜${m.partner || strip(r.partner)}｜${m.price || ''}${m.note ? '｜' + short(m.note, 80) : ''}`; }).join('\n'));
+  // 掲示板（新しい順）
+  for (const [type, label] of [['pear_board_post', '梨掲示板'], ['crab_board_post', 'カニ掲示板']]) {
+    const posts = rows.filter(r => r.record_type === type).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+    if (posts.length) out.push(`## ${label}（新しい順）\n` + posts.map(r => { const m = memoOf(r); return `- ${r.date}｜${m.partner || strip(r.partner)}｜${short(m.text, 220)}`; }).join('\n'));
+  }
+  // 発注・出荷件数（直近3週間）
+  const since = addDays(today, -21);
+  const counts = rows.filter(r => (r.record_type === 'order' || r.record_type === 'ship') && r.date >= since && r.date <= today);
+  if (counts.length) {
+    const byKey = new Map();
+    for (const r of counts) { const k = r.date + '｜' + strip(r.partner) + (crab(r.partner) ? '（カニ）' : ''); const v = byKey.get(k) || { o: 0, s: 0 }; v.o += +r.order_count || 0; v.s += +r.ship_count || 0; byKey.set(k, v); }
+    out.push(`## 発注・出荷件数（${since}～${today}）\n` + [...byKey].sort((a, b) => a[0].localeCompare(b[0])).slice(-80).map(([k, v]) => `- ${k}｜発注${v.o}｜出荷${v.s}`).join('\n'));
+  }
+  // メール文面集（ポータルで追加・編集されたもの）
+  const tpls = rows.filter(r => r.record_type === 'portal_mail_template').map(r => ({ id: r.id, ...memoOf(r) }));
+  const liveT = tpls.filter(t => !t.deleted && t.title), gone = tpls.filter(t => t.deleted).map(t => t.title);
+  if (liveT.length || gone.length) out.push('## メール文面集（ポータルで追加・編集された文面。同じidなら上の初期文面よりこちらを使う）\n' + liveT.map(t => `### ${t.title}（${t.category || 'その他'}）［id:${t.id}］\n${String(t.body || '').slice(0, 1500)}`).join('\n\n') + (gone.length ? '\n削除された文面（使わない）：' + gone.join('、') : ''));
   return out.join('\n');
 }
 
