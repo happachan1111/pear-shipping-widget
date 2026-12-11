@@ -25,6 +25,7 @@
   $('list').onclick=ev=>{const b=ev.target.closest('[data-i]');if(!b)return;const e=entries[+b.dataset.i];if(e.type==='folder'){go(e.path)}else if(pick){parent.postMessage({type:'dropbox-pick',file:{name:e.name,path:e.path}},location.origin)}else open(e)};
  }
  async function open(e){
+  if(window.DropboxViewer){window.DropboxViewer.show(e);return}
   const w=window.open('about:blank','_blank');
   try{const d=await get('/dropbox/link?path='+encodeURIComponent(e.path));if(w)w.location.href=d.link;else location.href=d.link}
   catch(err){if(w)w.close();status(err.message,true)}
