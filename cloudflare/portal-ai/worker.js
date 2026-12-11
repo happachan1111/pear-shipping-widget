@@ -816,6 +816,7 @@ async function dropboxRoute(request, env0, url, cors, okOrigin) {
       }
       return json({ entries: out.slice(0, 100) }, cors);
     }
+    if (p === '/dropbox/view' && request.method === 'GET') return await dbxView(env, url.searchParams.get('path') || '', cors);
     if (p === '/dropbox/link' && request.method === 'GET') {
       const path = url.searchParams.get('path') || '';
       if (!path || !dbxAllowed(env, path)) return json({ error: 'forbidden', message: 'このファイルは開けません。' }, cors, 403);
@@ -828,4 +829,52 @@ async function dropboxRoute(request, env0, url, cors, okOrigin) {
     return json({ error: 'upstream', message: 'Dropbox から読み込めませんでした。少し待ってからお試しください。' }, cors, 502);
   }
   return json({ error: 'not_found' }, cors, 404);
+}
+
+
+// ───────── Dropbox：ポータルの中で見る（中身をそのまま返す。見る専用）
+const VIEW_MAX = 30 * 1024 * 1024; // 30MB まで
+const VIEW_TYPES = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+  pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', log: 'text/plain; charset=utf-8',
+  mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav'
+};
+// Dropbox が PDF や HTML に変換して見せてくれる種類
+const PREVIEW_TYPES = /^(docx?|docm|dotx?|odt|rtf|pptx?|pps[xm]?|potx?|odp|key|pages|xlsx?|xlsm|ods|numbers|ai|eps|psd|tiff?|heic|bmp)$/;
+const asciiArg = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+async function dbxContent(env, endpoint, arg) {
+  const token = await dbxAccess(env), root = await dbxPathRoot(env, token);
+  const r = await fetch('https://content.dropboxapi.com/2/' + endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Dropbox-API-Arg': asciiArg(arg), ...(root ? { 'Dropbox-API-Path-Root': root } : {}) } });
+  if (!r.ok) { const t = await r.text().catch(() => ''); console.error('dropbox content', endpoint, r.status, t.slice(0, 300)); throw Object.assign(new Error('dropbox ' + r.status), { code: /not_found/.test(t) ? 'not_found' : /unsupported|in_progress/.test(t) ? 'unsupported' : 'upstream', status: r.status }); }
+  return r;
+}
+async function dbxView(env, path, cors) {
+  if (!path || !dbxAllowed(env, path)) return json({ error: 'forbidden', message: 'このファイルは開けません。' }, cors, 403);
+  const meta = await dbxApi(env, 'files/get_metadata', { path });
+  if (meta['.tag'] !== 'file') return json({ error: 'not_file', message: 'ファイルではありません。' }, cors, 400);
+  const ext = String(meta.name || '').toLowerCase().split('.').pop();
+  const head = (type, kind) => ({ ...cors, 'Content-Type': type, 'Content-Disposition': 'inline', 'Cache-Control': 'private, max-age=300', 'X-View-Kind': kind, 'Access-Control-Expose-Headers': 'X-View-Kind' });
+  try {
+    if (VIEW_TYPES[ext]) {
+      if ((meta.size || 0) > VIEW_MAX) return json({ error: 'too_large', message: 'ファイルが大きいため、ポータルの中では表示できません。新しいタブで開いてください。' }, cors, 413);
+      const r = await dbxContent(env, 'files/download', { path });
+      const kind = /^image/.test(VIEW_TYPES[ext]) ? 'image' : ext === 'pdf' ? 'pdf' : /^text/.test(VIEW_TYPES[ext]) ? 'text' : /^video/.test(VIEW_TYPES[ext]) ? 'video' : 'audio';
+      return new Response(r.body, { headers: head(VIEW_TYPES[ext], kind) });
+    }
+    if (PREVIEW_TYPES.test(ext)) {
+      if (/^(tiff?|heic|bmp|psd|ai|eps)$/.test(ext)) {
+        const r = await dbxContent(env, 'files/get_thumbnail_v2', { resource: { '.tag': 'path', path }, format: 'jpeg', size: 'w2048h1536', mode: 'fitone_bestfit' });
+        return new Response(r.body, { headers: head('image/jpeg', 'image') });
+      }
+      const r = await dbxContent(env, 'files/get_preview', { path });
+      const type = (r.headers.get('Content-Type') || '').toLowerCase();
+      if (type.includes('pdf')) return new Response(r.body, { headers: head('application/pdf', 'pdf') });
+      if (type.includes('html')) return new Response(r.body, { headers: head('text/html; charset=utf-8', 'html') });
+      return json({ error: 'unsupported', message: 'このファイルはポータルの中では表示できません。新しいタブで開いてください。' }, cors, 415);
+    }
+  } catch (e) {
+    if (e.code === 'unsupported') return json({ error: 'unsupported', message: 'このファイルはポータルの中では表示できません。新しいタブで開いてください。' }, cors, 415);
+    throw e;
+  }
+  return json({ error: 'unsupported', message: 'この種類のファイルはポータルの中では表示できません。新しいタブで開いてください。' }, cors, 415);
 }

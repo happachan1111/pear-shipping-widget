@@ -21,7 +21,8 @@
   window.addEventListener('message',e=>{if(e.origin!==location.origin||e.data?.type!=='dropbox-pick'||!resolver)return;const f=e.data.file||{};if(typeof f.path==='string'&&typeof f.name==='string')finish({name:f.name.slice(0,200),path:f.path.slice(0,600)})});
  }
  function pick(){ensure();dlg.querySelector('iframe').src=new URL('files.html?v=3&pick=1',document.baseURI).href;dlg.showModal();return new Promise(r=>{resolver=r})}
- async function open(path){
+ async function open(path,name){
+  if(window.DropboxViewer){window.DropboxViewer.show({path,name});return}
   const w=window.open('about:blank','_blank');
   try{const r=await fetch(api()+'/dropbox/link?path='+encodeURIComponent(path),{cache:'no-store'}),d=await r.json().catch(()=>({}));if(!r.ok||!d.link)throw Error(d.message||'開けませんでした');if(w)w.location.href=d.link;else location.href=d.link}
   catch(e){if(w)w.close();alert(e.message||'開けませんでした')}
@@ -30,7 +31,7 @@
  function list(el,files,opt={}){
   style();const items=clean(files);
   el.innerHTML=items.length?'<ul class="dbxList">'+items.map((f,i)=>'<li><button type="button" class="dbxOpen" data-i="'+i+'" title="'+esc(f.path)+'">📎 <span>'+esc(f.name)+'</span></button>'+(opt.editable?'<button type="button" class="dbxRemove" data-i="'+i+'" aria-label="'+esc(f.name)+'を外す">外す</button>':'')+'</li>').join('')+'</ul>':(opt.empty||'');
-  el.onclick=e=>{const o=e.target.closest('.dbxOpen'),r=e.target.closest('.dbxRemove');if(o){e.preventDefault();open(items[+o.dataset.i].path)}else if(r){e.preventDefault();items.splice(+r.dataset.i,1);opt.onChange?.(items.slice());list(el,items,opt)}};
+  el.onclick=e=>{const o=e.target.closest('.dbxOpen'),r=e.target.closest('.dbxRemove');if(o){e.preventDefault();open(items[+o.dataset.i].path,items[+o.dataset.i].name)}else if(r){e.preventDefault();items.splice(+r.dataset.i,1);opt.onChange?.(items.slice());list(el,items,opt)}};
  }
  window.DropboxAttach={pick,open,list,clean};
 })();
