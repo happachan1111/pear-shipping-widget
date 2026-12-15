@@ -124,3 +124,8 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
  .grid .noteButton.hasNote .notePreview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.35;color:#174e83;word-break:break-all}
 }
 @media (max-width:650px){.grid .noteButton.hasNote{position:relative}.grid .noteButton.hasNote::after{content:"";position:absolute;top:5px;right:4px;width:7px;height:7px;border-radius:50%;background:#e8548a}}
+/* 取引先欄を広く（名前が2行に折れにくいように） */
+.grid .vendorCol{width:240px}
+@media(max-width:650px){.grid .vendorCol{width:160px}}
+@media(max-width:650px){.grid .vendorCol{width:170px}.supplierInline .cell[data-r]{font-size:13px;letter-spacing:-.02em}}
+@media(max-width:650px){.grid .vendorCol{width:176px}.supplierConfirm{font-size:10px!important;padding:1px 5px!important;min-height:26px!important}.supplierInline{gap:3px;padding:3px 3px}.supplierInline .mailCopy{width:28px;min-width:28px}}
