@@ -86,6 +86,13 @@
   // 線（お届け不可）はセルの下の内側に細く引く。黄色やセルの選択は隠さない
   el.style.top=(a.top-hb.top+grid.scrollTop+(strip?a.height-strip.bottom-strip.height:0))+'px';el.style.height=(strip?strip.height:a.height)+'px';
   grid.appendChild(el);
+  // 期間の文字が入りきらないとき（狭い画面の週ごとの表など）は短くする：12月23日～1月4日 → 12/23～1/4 → ～1/4
+  if(text&&el.scrollWidth>el.clientWidth+1){
+   const short=text.replace(/(\d+)月(\d+)日/g,'$1/$2');el.textContent=short;
+   if(el.scrollWidth>el.clientWidth+1){el.style.fontSize='11px';el.style.padding='0 2px'}
+   if(el.scrollWidth>el.clientWidth+1){const end=short.split('～')[1];if(end)el.textContent='～'+end}
+   if(el.scrollWidth>el.clientWidth+1)el.remove();
+  }
  }
 
  function ensureLegend(){
@@ -117,7 +124,14 @@
    // お届けできない日の線：黄色（出荷不可）の後ろで、まだお届けできない日だけ。N日地域は 最終日+1 ～ 最終日+N（✉の案内文と同じ計算）
    const lines=[1,2].map(n=>{const e=run.closeTo||run.to,f=addDays(e,1),t=addDays(e,n),cols=[];for(let c=1;c<=plan.dateCols;c++){const d=String(dateRow[c]?.v||'').slice(0,10);if(d&&d>=f&&d<=t)cols.push(c)}return {n,cols}});
    for(const table of tables){
-    if(run.label.includes('月'))overlay(grid,table,run.r,all,'closedRunLabel',run.label);
+    if(run.label.includes('月')){
+     // 「△」「未定」など文字が入っているマスには期間を重ねない（「休」は右上の小さい印なので重ねてよい）
+     const row=plan.sheets[0].cells[run.r]||[],hasText=c=>{const v=String(row[c]?.v??'').trim();return v&&v!=='休'};
+     const shown=all.filter(c=>table.querySelector('.cell[data-r="'+run.r+'"][data-c="'+c+'"]'));
+     let cols=shown;
+     if(shown.some(hasText)){let best=[],cur=[];for(const c of shown){if(hasText(c)||(cur.length&&c!==cur[cur.length-1]+1)){if(cur.length>best.length)best=cur;cur=[]}if(!hasText(c))cur.push(c)}if(cur.length>best.length)best=cur;cols=best}
+     if(cols.length)overlay(grid,table,run.r,cols,'closedRunLabel',run.label);
+    }
     for(const l of lines)if(l.cols.length)overlay(grid,table,run.r,l.cols,'deliveryLine d'+l.n,'',l.n===1?{bottom:8,height:4}:{bottom:2,height:4});
    }
   }
