@@ -17,3 +17,5 @@
 }
 
 #shippingPrintRoot th{font-size:8px}#shippingPrintRoot th:first-child{font-size:10px}
+
+.printRest{position:absolute;top:1px;right:2px;font-size:8px;line-height:1;font-weight:800;color:#C00000;background:#fff;border:1px solid #e6a5a5;border-radius:2px;padding:0 1px}

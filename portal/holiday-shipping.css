@@ -98,3 +98,5 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 .restMarkBtn{border:1px solid #e3b4b4;background:#fff6f6;color:#7a1f1f;border-radius:8px;padding:5px 12px;font:inherit;font-size:14px;cursor:pointer}
 .restMarkBtn b,.restSwatch{color:#C00000;font-weight:800}
 .restSwatch{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-right:5px;background:#FFC000;border-radius:3px;font-size:12px;line-height:1}
+#grid td[data-rest]{position:relative}
+.restBadge{position:absolute;top:2px;right:3px;z-index:2;font-size:11px;line-height:1;font-weight:800;color:#C00000;background:#fff;border:1px solid #e6a5a5;border-radius:3px;padding:1px 2px;pointer-events:none}
