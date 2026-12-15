@@ -111,3 +111,16 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 /* 期間の表示（12月23日～1月4日）は黄色いマスの下寄せ（右上の「休」と離す） */
 .closedRunLabel{align-items:flex-end!important;padding-bottom:3px!important;line-height:1.2}
 .restRow[hidden]{display:none}
+
+/* 備考に文言があるとき：吹き出しを塗りつぶし、横に最初の文言を出す（パソコン）。スマホは印と点だけ */
+.grid .noteButton.hasNote{color:#1f6fbf;background:#e3effa;font-weight:600}
+.grid .noteButton.hasNote svg{fill:#1f6fbf;stroke:#1f6fbf}
+.grid .noteButton.hasNote svg path+path{stroke:#fff}
+.grid .noteButton .notePreview{display:none}
+@media (min-width:651px){
+ .grid table.withNotes .noteCol{width:150px}
+ .grid table.withNotes .noteButton{justify-content:flex-start;gap:6px;padding:4px 8px;text-align:left}
+ .grid table.withNotes .noteButton svg{flex:none}
+ .grid .noteButton.hasNote .notePreview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.35;color:#174e83;word-break:break-all}
+}
+@media (max-width:650px){.grid .noteButton.hasNote{position:relative}.grid .noteButton.hasNote::after{content:"";position:absolute;top:5px;right:4px;width:7px;height:7px;border-radius:50%;background:#e8548a}}
