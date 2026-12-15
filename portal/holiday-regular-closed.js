@@ -48,6 +48,7 @@
    '<div class="rcDays" role="group" aria-label="曜日">'+ORDER.map(i=>'<button type="button" data-day="'+i+'" aria-pressed="'+(v.days||[]).includes(i)+'" class="'+(i===0?'sun':i===6?'sat':'')+'">'+DAYS[i]+'</button>').join('')+'</div>'+
    '<label class="rcCheck"><input type="checkbox" id="rcHoliday"'+(v.holiday?' checked':'')+'>祝日も休み</label>'+
    '<input type="text" id="rcNote" maxlength="60" placeholder="メモ（例：第3水曜も休み）" value="'+esc(v.note||'')+'">'+
+   '<p class="rcHint">長期休暇中の予定は、表の黄色・「休」が優先です。</p>'+
    '<div class="rcFoot"><span class="rcStatus" role="status"></span><button type="button" class="primary rcSave">保存</button></div>';
   pop.hidden=false;
   const r=btn.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight;
