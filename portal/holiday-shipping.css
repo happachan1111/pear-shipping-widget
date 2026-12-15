@@ -100,3 +100,11 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 .restSwatch{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-right:5px;background:#FFC000;border-radius:3px;font-size:12px;line-height:1}
 #grid td[data-rest]{position:relative}
 .restBadge{position:absolute;top:2px;right:3px;z-index:2;font-size:11px;line-height:1;font-weight:800;color:#C00000;background:#fff;border:1px solid #e6a5a5;border-radius:3px;padding:1px 2px;pointer-events:none}
+
+/* 見やすさ：行の縞・土日の列・マウスを乗せた行（色のついたマスはそのまま） */
+.grid tr:nth-child(even) td[style*="background:#ffffff"]{background:#f8fafb!important}
+.grid td.wkSat[style*="background:#ffffff"]{background:#eef4fb!important}
+.grid td.wkSun[style*="background:#ffffff"]{background:#fcf0f0!important}
+@media (hover:hover){.grid tr:hover td[style*="background:#ffffff"]{background:#e9f2fb!important}.grid tr:hover td.vendor{background:#dcebf8!important}}
+.grid td.vendor{font-weight:600}
+@media (max-width:600px){.supplierConfirm{font-size:11px;padding:2px 6px}}
