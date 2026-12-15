@@ -129,3 +129,12 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 @media(max-width:650px){.grid .vendorCol{width:160px}}
 @media(max-width:650px){.grid .vendorCol{width:170px}.supplierInline .cell[data-r]{font-size:13px;letter-spacing:-.02em}}
 @media(max-width:650px){.grid .vendorCol{width:176px}.supplierConfirm{font-size:10px!important;padding:1px 5px!important;min-height:26px!important}.supplierInline{gap:3px;padding:3px 3px}.supplierInline .mailCopy{width:28px;min-width:28px}}
+@media (min-width:651px){.grid table.withNotes .noteCol{width:80px}.grid table.withNotes .noteButton{gap:3px;padding:4px 5px}.grid table.withNotes .noteButton svg{width:16px;height:16px}.grid .noteButton.hasNote .notePreview{font-size:11px}}
+/* 日付のマスを狭くしない：取引先欄は180pxに戻し、名前と未確定ボタンを詰めて1行に。備考欄は64px */
+@media (min-width:651px){
+ .grid .vendorCol{width:180px}
+ .supplierInline{gap:3px;padding:3px 4px}
+ .supplierInline .cell[data-r]{font-size:13px;letter-spacing:-.02em}
+ .supplierConfirm{font-size:10px!important;padding:1px 5px!important;min-height:26px!important}
+ .grid table.withNotes .noteCol{width:64px}
+}
