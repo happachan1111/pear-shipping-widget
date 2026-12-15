@@ -92,3 +92,9 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 .lineSwatch.d1{background:#2F80ED}.lineSwatch.d2{background:#E8548A}
 @media print{.grid .deliveryLine,.lineSwatch{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 
+
+/* 休日：赤い太字の「休」 */
+.restRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 4px}
+.restMarkBtn{border:1px solid #e3b4b4;background:#fff6f6;color:#7a1f1f;border-radius:8px;padding:5px 12px;font:inherit;font-size:14px;cursor:pointer}
+.restMarkBtn b,.restSwatch{color:#C00000;font-weight:800}
+.restSwatch{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-right:5px;background:#FFC000;border-radius:3px;font-size:12px;line-height:1}
