@@ -138,3 +138,6 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
  .supplierConfirm{font-size:10px!important;padding:1px 5px!important;min-height:26px!important}
  .grid table.withNotes .noteCol{width:64px}
 }
+.cellOptions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:2px 0 4px}
+.cellOptions .restRow{margin:0}
+.cellOptions .check{margin:0}
