@@ -108,3 +108,5 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 @media (hover:hover){.grid tr:hover td[style*="background:#ffffff"]{background:#e9f2fb!important}.grid tr:hover td.vendor{background:#dcebf8!important}}
 .grid td.vendor{font-weight:600}
 @media (max-width:600px){.supplierConfirm{font-size:11px;padding:2px 6px}}
+/* 期間の表示（12月23日～1月4日）は黄色いマスの下寄せ（右上の「休」と離す） */
+.closedRunLabel{align-items:flex-end!important;padding-bottom:3px!important;line-height:1.2}
