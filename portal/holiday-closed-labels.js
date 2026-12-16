@@ -114,7 +114,7 @@
    const b=document.createElement('button');b.type='button';b.className='mailCopy';b.dataset.mailR=String(r);b.textContent='✉';
    b.disabled=!run;b.title=run?supplier+'：お届け日のご案内文をコピー':'出荷不可の期間がないため、案内文はありません';
    b.setAttribute('aria-label',b.title);
-   inline.appendChild(b);
+   (inline.querySelector('.vendorBtns')||inline).appendChild(b);
   }
   const tables=[...grid.querySelectorAll('table.weekTable')];
   for(const run of closedRuns(plan)){
