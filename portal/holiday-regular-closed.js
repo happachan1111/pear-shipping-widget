@@ -77,6 +77,19 @@
  document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.regClosed,#regClosedPop'))e.stopPropagation()},true);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pop&&!pop.hidden){e.stopPropagation();close()}else if(e.key==='Enter'&&e.target.id==='rcNote'){e.preventDefault();save()}},true);
  addEventListener('scroll',e=>{if(pop&&!pop.hidden&&!pop.contains(e.target))close()},true);
+
+ // 取引先名が「…」で切れているときは、触れる（押す・マウスを乗せる）と正式な名前を出す
+ let tip=null,tipTimer=0;
+ function showTip(el){const full=String(el.textContent||'').trim();if(!full||el.scrollWidth<=el.clientWidth+1)return;
+  if(!tip){tip=document.createElement('div');tip.className='vendorNameTip';tip.setAttribute('aria-hidden','true');document.body.appendChild(tip)}
+  tip.textContent=full;tip.hidden=false;const r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  let x=r.left,y=r.top-h-6;if(y<6)y=r.bottom+6;x=Math.max(6,Math.min(x,innerWidth-w-6));tip.style.left=x+'px';tip.style.top=y+'px';
+  clearTimeout(tipTimer);tipTimer=setTimeout(()=>{if(tip)tip.hidden=true},2500)}
+ const nameEl=t=>t?.closest?.('#grid td.vendor .supplierInline>.cell[data-r]');
+ document.addEventListener('pointerdown',e=>{const el=nameEl(e.target);if(el)showTip(el)},true);
+ document.addEventListener('pointerover',e=>{const el=nameEl(e.target);if(el&&e.pointerType==='mouse')showTip(el)});
+ document.addEventListener('pointerout',e=>{if(nameEl(e.target)&&e.pointerType==='mouse'&&tip){clearTimeout(tipTimer);tip.hidden=true}});
+ addEventListener('scroll',()=>{if(tip)tip.hidden=true},true);
  document.addEventListener('shipping-grid-drawn',addButtons);
  addButtons();load().catch(()=>{});
 })();
