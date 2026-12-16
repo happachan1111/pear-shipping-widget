@@ -165,3 +165,8 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 .regClosedPop .rcSave{min-height:32px;padding:4px 16px}
 .supplierInline>.vendorBtns{order:2;flex:0 0 auto;display:flex;flex-direction:column;gap:3px}.vendorBtns>.mailCopy{order:0}.vendorBtns>.regClosed{order:1}.supplierInline .vendorBtns>button{min-height:22px;height:22px;min-width:26px;width:26px;padding:0;border:1px solid #c8cdd2;border-radius:5px;background:#fff;font-size:12px;line-height:1;cursor:pointer}.supplierInline .vendorBtns>.mailCopy{color:#2274b9}.supplierInline .vendorBtns>.mailCopy:disabled{opacity:.35;cursor:default}.supplierInline .vendorBtns>.regClosed{color:#8a9097;font-weight:700}.supplierInline .vendorBtns>.regClosed.set{background:#efeafb;border-color:#9d8bd0;color:#4b3a8c}@media print{.vendorBtns{display:none!important}}
 .regClosedPop .rcHint{margin:0;font-size:11px;color:#6b7480}
+.supplierInline>.vendorBtns{flex-direction:row;gap:3px}
+.supplierInline .vendorBtns>button{height:26px;min-height:26px;width:26px;min-width:26px}
+.grid .supplierInline>.cell[data-r]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.vendorNameTip{position:fixed;z-index:70;pointer-events:none;background:#1f2a36;color:#fff;font-size:13px;font-weight:700;line-height:1.3;padding:6px 10px;border-radius:8px;box-shadow:0 4px 12px #0003;white-space:nowrap}
+.vendorNameTip[hidden]{display:none}
