@@ -20,7 +20,8 @@
   await api('/orders/rows'+(row?'/'+encodeURIComponent(ID):''),{method:row?'PUT':'POST',body:JSON.stringify(body)});setData(next)}
  const get=name=>data.vendors[norm(name)]||null;
  const has=v=>!!(v&&((v.days||[]).length||v.holiday||String(v.note||'').trim()));
- function text(v){if(!has(v))return '';const d=ORDER.filter(i=>(v.days||[]).includes(i)).map(i=>DAYS[i]).join('・');return [d&&d+(d.length===1?'曜':''),v.holiday&&'祝日'].filter(Boolean).join('・')+(String(v.note||'').trim()?(d||v.holiday?'（':'')+String(v.note).trim()+(d||v.holiday?'）':''):'')}
+ function text(v){if(!has(v))return '';const d=ORDER.filter(i=>(v.days||[]).includes(i)).map(i=>DAYS[i]).join('・');const head=[d&&d+(d.length===1?'曜':''),v.holiday&&'祝日'].filter(Boolean).join('・'),note=String(v.note||'').trim();return [head,note].filter(Boolean).join('\n')}
+ function nowHtml(v){const t=text(v);if(!t)return '<span class="muted">まだ登録されていません</span>';const [a,...b]=t.split('\n');const days=has({days:v.days,holiday:v.holiday});return days?esc(a)+(b.length?'<span class="rcNote">'+esc(b.join(' '))+'</span>':''):'<span class="rcNote">'+esc(t)+'</span>'}
 
  // ── ボタン（表を描くたびに付け直す。行の高さが決まる前に置く）
  function addButtons(){
@@ -44,11 +45,11 @@
   if(!pop){pop=document.createElement('div');pop.id='regClosedPop';pop.className='regClosedPop';pop.setAttribute('role','dialog');pop.hidden=true;document.body.appendChild(pop)}
   current=btn;const name=btn.dataset.vendor,v=get(name)||{days:[],holiday:false,note:''};
   pop.innerHTML='<div class="rcHead"><strong>'+esc(name)+'の定休日</strong><button type="button" class="rcClose" aria-label="閉じる">×</button></div>'+
-   '<p class="rcNow">'+(text(v)?esc(text(v)):'<span class="muted">まだ登録されていません</span>')+'</p>'+
+   '<p class="rcNow">'+nowHtml(v)+'</p>'+
    '<div class="rcDays" role="group" aria-label="曜日">'+ORDER.map(i=>'<button type="button" data-day="'+i+'" aria-pressed="'+(v.days||[]).includes(i)+'" class="'+(i===0?'sun':i===6?'sat':'')+'">'+DAYS[i]+'</button>').join('')+'</div>'+
    '<label class="rcCheck"><input type="checkbox" id="rcHoliday"'+(v.holiday?' checked':'')+'>祝日も休み</label>'+
    '<input type="text" id="rcNote" maxlength="60" placeholder="メモ（例：第3水曜も休み）" value="'+esc(v.note||'')+'">'+
-   '<p class="rcHint">長期休暇中の予定は、表の黄色・「休」が優先です。</p>'+
+   '<p class="rcHint">長期休暇中の予定は、表の黄色（出荷不可）が優先です。</p>'+
    '<div class="rcFoot"><span class="rcStatus" role="status"></span><button type="button" class="primary rcSave">保存</button></div>';
   pop.hidden=false;
   const r=btn.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight;
@@ -61,7 +62,7 @@
   const days=[...pop.querySelectorAll('.rcDays [aria-pressed="true"]')].map(b=>+b.dataset.day),holiday=pop.querySelector('#rcHoliday').checked,note=pop.querySelector('#rcNote').value.trim();
   btn.disabled=true;st.textContent='保存中…';st.classList.remove('error');
   try{await update(d=>{const k=norm(name);if(!days.length&&!holiday&&!note)delete d.vendors[k];else d.vendors[k]={name,days,holiday,note}});
-   const t=text(get(name));pop.querySelector('.rcNow').innerHTML=t?esc(t):'<span class="muted">まだ登録されていません</span>';st.textContent='保存しました';
+   pop.querySelector('.rcNow').innerHTML=nowHtml(get(name)||{});st.textContent='保存しました';
   }catch{st.textContent='保存できませんでした。もう一度押してください';st.classList.add('error')}finally{btn.disabled=false}
  }
  document.addEventListener('click',e=>{

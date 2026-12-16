@@ -170,3 +170,11 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 .grid .supplierInline>.cell[data-r]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
 .vendorNameTip{position:fixed;z-index:70;pointer-events:none;background:#1f2a36;color:#fff;font-size:13px;font-weight:700;line-height:1.3;padding:6px 10px;border-radius:8px;box-shadow:0 4px 12px #0003;white-space:nowrap}
 .vendorNameTip[hidden]{display:none}
+.grid table tr td.bgPlain{background:#fff!important}
+.grid table tr:nth-child(even) td.bgPlain{background:#f8fafb!important}
+.grid table tbody tr td.wkSat.bgPlain,.grid table tr td.wkSat.bgPlain.bgPlain{background:#eef4fb!important}
+.grid table tbody tr td.wkSun.bgPlain,.grid table tr td.wkSun.bgPlain.bgPlain{background:#fcf0f0!important}
+@media (hover:hover){.grid table tr:hover td.bgPlain.bgPlain.bgPlain{background:#e9f2fb!important}}
+.regClosedPop .rcNow{display:flex;flex-direction:column;gap:2px}.regClosedPop .rcNow .rcNote{font-size:12px;font-weight:400;color:#4a4560;white-space:pre-wrap}
+.grid .cell.dateCell{white-space:nowrap;overflow:hidden}.grid .cell.dateCell .cellText{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
+.valueHint{margin:4px 0 0;font-size:12px}.valueHint[hidden]{display:none}
