@@ -175,3 +175,4 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 .grid table tbody tr td.wkSat.bgPlain,.grid table tr td.wkSat.bgPlain.bgPlain{background:#eef4fb!important}
 .grid table tbody tr td.wkSun.bgPlain,.grid table tr td.wkSun.bgPlain.bgPlain{background:#fcf0f0!important}
 @media (hover:hover){.grid table tr:hover td.bgPlain.bgPlain.bgPlain{background:#e9f2fb!important}}
+.regClosedPop .rcNow{display:flex;flex-direction:column;gap:2px}.regClosedPop .rcNow .rcNote{font-size:12px;font-weight:400;color:#4a4560;white-space:pre-wrap}
