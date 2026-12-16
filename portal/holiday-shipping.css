@@ -176,3 +176,5 @@ html.inPortal .supportDock{padding-left:calc(var(--portalDockInset,446px) + 24px
 .grid table tbody tr td.wkSun.bgPlain,.grid table tr td.wkSun.bgPlain.bgPlain{background:#fcf0f0!important}
 @media (hover:hover){.grid table tr:hover td.bgPlain.bgPlain.bgPlain{background:#e9f2fb!important}}
 .regClosedPop .rcNow{display:flex;flex-direction:column;gap:2px}.regClosedPop .rcNow .rcNote{font-size:12px;font-weight:400;color:#4a4560;white-space:pre-wrap}
+.grid .cell.dateCell .cellText{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;word-break:break-all;line-height:1.35;max-height:2.7em}
+.valueHint{margin:4px 0 0;font-size:12px}.valueHint[hidden]{display:none}
