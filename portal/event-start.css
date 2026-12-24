@@ -5,3 +5,7 @@
 
 /* 利用可能な画面幅を活かす。 */
 @media (min-width: 900px){main{max-width:1680px;width:100%}}
+.partnerChips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.partnerChip{min-height:38px;padding:6px 14px;border:1px solid #c9dbe8;border-radius:999px;background:#f3f8fc;color:#244e6c;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.partnerChip:hover{background:#e3f0f9;border-color:#9fc2db}
+.partnerChip:focus-visible{outline:3px solid #8fc0e6;outline-offset:2px}

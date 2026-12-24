@@ -6,27 +6,29 @@ const eventKey=params.get('event')||'',eventLabels={mother:'母の日',father:'�
 const actions=['キャンセル','変更','代品','その他の対応'],categories=['event','normal'],methods=['FAX','電話','MAIL','その他'];
 const categoryLabel={event:'イベント',normal:'通常'};
 const partnerAliases={'別所':'別所蒲鉾','前田':'前田水産','JA・千疋':'千疋屋'};
-const eventPartners={'母の日':['福田屋','坂根屋','日比谷花壇'],'父の日':['別所蒲鉾','山芳海産','ダイマツ','前田水産','シーライフ','RSL'],'敬老の日':['福田屋','坂根屋','RSL'],'バレンタイン':['福田屋','坂根屋'],'ホワイトデー':['福田屋','坂根屋'],'梨・柿':['広岡農場','JA琴浦','JAいなば','JA米子・あいみ','千疋屋'],'カニ':['中村商店','浜勝商店','梅吉水産','山根商店']};
+// カニの「共通」は「セコ共通」として1つの枠にまとめる
+const partnerName=(p,ev)=>{p=String(partnerAliases[p]||p||'');return p==='共通'&&/カニ|セコ/.test(String(ev||''))?'セコ共通':p};
+const eventPartners={'母の日':['福田屋','坂根屋','日比谷花壇'],'父の日':['別所蒲鉾','山芳海産','ダイマツ','前田水産','シーライフ','RSL'],'敬老の日':['福田屋','坂根屋','RSL'],'バレンタイン':['福田屋','坂根屋'],'ホワイトデー':['福田屋','坂根屋'],'梨・柿':['広岡農場','JA琴浦','JAいなば','JA米子・あいみ','千疋屋'],'カニ':['セコ共通','中村商店','浜勝商店','梅吉水産','山根商店']};
 // イベントごとの取引先の並び順（ここにない取引先は後ろに名前の順）
-const partnerOrder={'母の日':['福田屋','坂根屋','日比谷花壇'],'父の日':['別所蒲鉾','山芳海産','前田水産','ダイマツ','シーライフ','RSL'],'敬老の日':['福田屋','坂根屋','RSL'],'バレンタイン':['福田屋','坂根屋'],'ホワイトデー':['福田屋','坂根屋'],'梨・柿':['JA琴浦','JAいなば','JA米子・あいみ','千疋屋','広岡農場'],'カニ':['山根商店','梅吉水産','中村商店','浜勝商店','前田水産','山芳海産']};
-const orderSort=(list,ev)=>{const o=partnerOrder[ev]||[],i=p=>{const k=o.indexOf(p);return k<0?1e9:k};return list.sort((a,b)=>i(a)-i(b)||a.localeCompare(b,'ja'))};
+const partnerOrder={'母の日':['福田屋','坂根屋','日比谷花壇'],'父の日':['別所蒲鉾','山芳海産','前田水産','ダイマツ','シーライフ','RSL'],'敬老の日':['福田屋','坂根屋','RSL'],'バレンタイン':['福田屋','坂根屋'],'ホワイトデー':['福田屋','坂根屋'],'梨・柿':['JA琴浦','JAいなば','JA米子・あいみ','千疋屋','広岡農場'],'カニ':['セコ共通','山根商店','梅吉水産','中村商店','浜勝商店','前田水産','山芳海産']};
+const orderSort=(list,ev)=>{const o=['共通',...(partnerOrder[ev]||[])],i=p=>{const k=o.indexOf(p);return k<0?1e9:k};return list.sort((a,b)=>i(a)-i(b)||a.localeCompare(b,'ja'))};
 // イベントで出さない取引先（「共通」はどのイベントにも出さない）
-const hiddenPartners={'*':['共通'],'敬老の日':['広岡農場'],'バレンタイン':['広岡農場'],'ホワイトデー':['広岡農場']};
+const hiddenPartners={'*':[],'敬老の日':['広岡農場'],'バレンタイン':['広岡農場'],'ホワイトデー':['広岡農場']};
 const isHidden=(p,ev)=>activeCategory==='event'&&[...(hiddenPartners['*']||[]),...(hiddenPartners[ev]||[])].includes(p);
 const norm=s=>String(s??'').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,'');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const preview=['1','true'].includes(params.get('preview'))||['1','true'].includes(params.get('readonly'));
-let remote=[],items=[],selected=null,base='',busy=false,connected=false,dirty=false,activePartner='',activeAction='その他の対応',activeCategory=eventKey?'event':'normal',activeEventName=eventLabels[eventKey]||'';
+let remote=[],items=[],selected=null,base='',busy=false,connected=false,dirty=false,activePartner=params.get('partner')||'',activeAction='その他の対応',activeCategory=eventKey?'event':'normal',activeEventName=eventLabels[eventKey]||'';
 function parse(r){
  try{const m=JSON.parse(r.memo||'{}');if(m.version!==1)return null;
  const title=String(m.title||''),legacyEvent=(title.split('｜')[0]||'').trim();
  const category=m.category==='normal'||m.kind==='other'?'normal':'event';
  const action=actions.includes(m.action)?m.action:(/キャンセル/.test(title)?'キャンセル':/変更/.test(title)?'変更':/代品|代替/.test(title)?'代品':'その他の対応');
  const ev=String(m.event||legacyEvent||'');
- return {id:String(r.id),partner:String(partnerAliases[r.partner]||r.partner||''),category,event:ev,action,methods:Array.isArray(m.methods)?m.methods:(Array.isArray(m.contactMethods)?m.contactMethods:[]),details:String(m.details||''),attachments:Array.isArray(m.attachments)?m.attachments:[],title,legacy:!m.category||!m.action,deleted:m.deleted===true,updated:r.updated_at,raw:r};
+ return {id:String(r.id),partner:partnerName(r.partner,ev),category,event:ev,action,methods:Array.isArray(m.methods)?m.methods:(Array.isArray(m.contactMethods)?m.contactMethods:[]),details:String(m.details||''),attachments:Array.isArray(m.attachments)?m.attachments:[],title,legacy:!m.category||!m.action,deleted:m.deleted===true,updated:r.updated_at,raw:r};
  }catch{return null}
 }
-function seedItems(){return (window.portalBusinessSeeds||[]).map(s=>{const title=String(s.title||''),ev=(title.split('｜')[0]||'').trim();const category=s.kind==='other'?'normal':'event';const action=/キャンセル/.test(title)?'キャンセル':/変更/.test(title)?'変更':/代品|代替/.test(title)?'代品':'その他の対応';return {...s,partner:partnerAliases[s.partner]||s.partner,category,event:ev,action,methods:[],legacy:true,updated:null,raw:null}})}
+function seedItems(){return (window.portalBusinessSeeds||[]).map(s=>{const title=String(s.title||''),ev=(title.split('｜')[0]||'').trim();const category=s.kind==='other'?'normal':'event';const action=/キャンセル/.test(title)?'キャンセル':/変更/.test(title)?'変更':/代品|代替/.test(title)?'代品':'その他の対応';return {...s,partner:partnerName(s.partner,ev),category,event:ev,action,methods:[],legacy:true,updated:null,raw:null}})}
 function combine(){const parsed=remote.filter(r=>r.record_type===TYPE&&String(r.id).startsWith(PREFIX)).map(parse).filter(Boolean);const byId=new Map(parsed.map(x=>[x.id,x]));items=[...seedItems().map(s=>byId.get(s.id)||s),...parsed.filter(x=>!seedItems().some(s=>s.id===x.id))].filter(x=>!x.deleted)}
 function visibleItems(){const eventId=Object.keys(eventLabels).find(k=>eventLabels[k]===activeEventName)||activeEventName;return items.filter(x=>(x.category===activeCategory||(activeCategory==='event'&&x.category==='common')||(activeCategory==='normal'&&x.category==='common'))&&(activeCategory!=='event'||x.category!=='event'||(activeEventName&&eventMatches(x.event,eventId))))}
 function eventMatches(value,key=eventKey){const aliases={mother:['母の日'],father:['父の日'],aged:['敬老の日'],valentine:['バレンタイン','バレホワ'],white:['ホワイトデー','バレホワ'],pear:['梨','柿','梨・柿'],crab:['カニ']};const label=eventLabels[key]||key;const terms=aliases[key]||[label];return terms.some(v=>String(value||'').includes(v))||String(value||'')===label}
@@ -40,7 +42,7 @@ function render(){
  $('eventFilterField').hidden=activeCategory!=='event';$('eventTabs').innerHTML=Object.values(eventLabels).map(name=>'<button type="button" class="categoryButton '+(name===activeEventName?'selected':'')+'" data-event="'+esc(name)+'" aria-pressed="'+(name===activeEventName)+'">'+esc(name)+'</button>').join('');
  $('categoryTabs').innerHTML=categories.map(c=>'<button type="button" class="categoryButton '+(c===activeCategory?'selected':'')+'" data-category="'+c+'" aria-pressed="'+(c===activeCategory)+'">'+categoryLabel[c]+'</button>').join('');
  const ps=partners();if(!ps.includes(activePartner))activePartner=ps[0]||'';
- $('partnerButtons').innerHTML=ps.length?ps.map(p=>'<button type="button" class="choiceButton '+(p===activePartner?'selected':'')+'" data-partner="'+esc(p)+'" aria-pressed="'+(p===activePartner)+'">'+esc(p)+'</button>').join(''):'<p class="emptyInline">登録された取引先はありません。</p>';
+ $('partnerButtons').innerHTML=ps.length?ps.map(p=>'<button type="button" class="choiceButton '+(/共通$/.test(p)?'commonPartner ':'')+(p===activePartner?'selected':'')+'" data-partner="'+esc(p)+'" aria-pressed="'+(p===activePartner)+'">'+esc(p)+'</button>').join(''):'<p class="emptyInline">登録された取引先はありません。</p>';
  const records=visibleItems().filter(x=>x.partner===activePartner);
  const current=records[0];
  $('detailTitle').textContent=activePartner||'取引先を選択してください';

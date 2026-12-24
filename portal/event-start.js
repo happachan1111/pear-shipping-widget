@@ -4,22 +4,7 @@ const config={mother:{name:'母の日',terms:['母の日'],tools:[['forecast','�
 const id=new URLSearchParams(location.search).get('event'),c=config[id],$=id=>document.getElementById(id);if(!c){$('title').textContent='イベントを選んでください';return}$('title').textContent=c.name;document.title=c.name+' | 業務情報';
 function open(route,selection={}){parent.postMessage({type:'event-start-open',route,selection},location.origin)}
 c.tools.forEach(([tab,name,description])=>{const b=document.createElement('button');b.className='tool';b.type='button';const a=document.createElement('strong'),s=document.createElement('small');a.textContent=name+' →';s.textContent=description;b.append(a,s);b.onclick=()=>open(id,{tab});$('tools').append(b)});$('all').onclick=()=>open('business');
-const seeds=window.portalBusinessSeeds||[];function parse(r){try{const m=JSON.parse(r.memo||'{}');if(m.version!==1)return null;return {id:String(r.id),partner:String(r.partner||''),title:String(m.title||''),details:String(m.details||''),kind:m.kind,deleted:m.deleted===true}}catch{return null}}
-function render(rows){
- const byId=new Map(rows.filter(r=>r.record_type==='portal_business_info_v1'&&String(r.id).startsWith('portal-business-v1:')).map(parse).filter(Boolean).map(x=>[x.id,x]));
- const items=[...seeds.map(x=>byId.get(x.id)||x),...[...byId.values()].filter(x=>!seeds.some(s=>s.id===x.id))].filter(x=>!x.deleted&&c.terms.some(t=>(x.title+' '+x.details).normalize('NFKC').includes(t.normalize('NFKC'))));
- $('items').replaceChildren();$('count').textContent=items.length?' '+items.length+'件':'';
- const groups=[['作業・注意点',[]],['キャンセル対応',[]],['問い合わせ・返信文',[]]];for(const x of items){const t=x.title||'';const group=/問い合わせ|返信/.test(t)?2:/キャンセル/.test(t)?1:0;groups[group][1].push(x)}
- for(const [label,records] of groups){if(!records.length)continue;const group=document.createElement('details');group.className='infoGroup';const groupHead=document.createElement('summary');groupHead.className='groupHead';const groupLabel=document.createElement('strong');groupLabel.textContent=label;const groupCount=document.createElement('span');groupCount.className='groupCount';groupCount.textContent=records.length+'件';const arrow=document.createElement('span');arrow.className='groupArrow';arrow.setAttribute('aria-hidden','true');arrow.textContent='›';groupHead.append(groupLabel,groupCount,arrow);group.append(groupHead);const list=document.createElement('div');list.className='groupItems';group.append(list);$('items').append(group);
- for(const x of records){
-  const el=document.createElement('details');el.className='item';const head=document.createElement('summary');
-  const title=document.createElement('span');title.className='itemTitle';const partner=document.createElement('strong');partner.className='itemPartner';partner.textContent=x.partner||'取引先未設定';const subject=document.createElement('span');subject.className='itemSubject';const parts=x.title.split('｜');subject.textContent=parts.length>1&&c.terms.some(t=>parts[0].includes(t))?parts.slice(1).join('｜'):x.title;subject.title=x.title;title.append(partner,subject);
-  const meta=document.createElement('span');meta.className='itemMeta';const badge=document.createElement('span');badge.className='badge'+(x.kind==='other'?' other':'');badge.textContent=x.kind==='other'?'通常':'イベント';meta.append(badge);if(x.details.includes('過去の記載')){const warning=document.createElement('span');warning.className='badge cautionBadge';warning.textContent='要確認';meta.append(warning)}
-  const arrow=document.createElement('span');arrow.className='chevron';arrow.setAttribute('aria-hidden','true');arrow.textContent='›';head.append(title,meta,arrow);
-  const body=document.createElement('div');body.className='itemContent';const p=document.createElement('p');p.className='body';p.textContent=x.details;const b=document.createElement('button');b.type='button';b.textContent='一覧で編集';b.onclick=()=>open('business',{query:x.title||x.partner});body.append(p,b);el.append(head,body);list.append(el)
- }}
- $('status').textContent=items.length?'':'関連する業務情報はまだありません。一覧から追加できます。'
-}
-async function load(){try{const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),20000);let r;try{r=await fetch('https://flat-disk-51b0.sasaki-8ef.workers.dev/orders/data',{cache:'no-store',signal:ac.signal})}finally{clearTimeout(timer)}if(!r.ok)throw Error();const data=await r.json();if(!Array.isArray(data.rows))throw Error();render(data.rows)}catch{$('status').className='error';$('status').textContent='共有情報を読み込めませんでした。一覧から更新して確認してください。'}}
-parent.postMessage({type:'portal-tool-ready'},location.origin);load();
+const partners={mother:['共通','福田屋','坂根屋','日比谷花壇'],father:['共通','別所蒲鉾','山芳海産','前田水産','ダイマツ','シーライフ','RSL'],aged:['共通','福田屋','坂根屋','RSL'],valentine:['共通','福田屋','坂根屋'],white:['共通','福田屋','坂根屋'],pear:['共通','JA琴浦','JAいなば','JA米子・あいみ','千疋屋','広岡農場'],crab:['セコ共通','山根商店','梅吉水産','中村商店','浜勝商店','前田水産','山芳海産']};
+(partners[id]||[]).forEach(p=>{const b=document.createElement('button');b.type='button';b.className='partnerChip';b.textContent=p;b.onclick=()=>open('business',{partner:p});$('partners').append(b)});
+parent.postMessage({type:'portal-tool-ready'},location.origin);
 })();
