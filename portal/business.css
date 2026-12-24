@@ -25,3 +25,11 @@ html.inPortal main{padding-bottom:84px}
 #partnerButtons .choiceButton{flex:1 1 0;min-width:96px;white-space:nowrap;padding:10px 10px}
 #partnerButtons .choiceButton.commonPartner{flex:0 0 auto;min-width:0;padding:10px 14px}
 @media(max-width:600px){#partnerButtons .choiceButton{flex:1 1 40%}#partnerButtons .choiceButton.commonPartner{flex:1 1 40%}}
+.sectionFields{display:flex;flex-direction:column;gap:6px}
+.sectionTitle{margin:0;font-weight:700}
+.sectionTitle span{font-weight:400;font-size:12px;color:#5f6f7d;margin-left:4px}
+#sections{display:flex;flex-direction:column;gap:10px}
+.sectionField{display:flex;flex-direction:column;gap:4px;margin:0}
+.sectionField .sectionHead{font-weight:700;color:#1f4a68;font-size:14px}
+.sectionField textarea{width:100%;box-sizing:border-box;min-height:52px;resize:vertical;font:inherit;line-height:1.6}
+.detailText .secHead{display:inline-block;font-weight:700;color:#1f4a68;margin-top:4px}
