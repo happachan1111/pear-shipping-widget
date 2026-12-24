@@ -21,3 +21,7 @@ html.inPortal .floatingAdd{bottom:13px!important}
 html.inPortal main{padding-bottom:84px}
 @media(max-width:650px){html.inPortal .floatingAdd{bottom:13px!important}}
 .attachField{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:12px}.attachLabel{font-weight:700;font-size:14px}.detailAttach{margin-top:8px}
+#partnerButtons.buttonGrid{display:flex;flex-wrap:wrap;gap:8px}
+#partnerButtons .choiceButton{flex:1 1 0;min-width:96px;white-space:nowrap;padding:10px 10px}
+#partnerButtons .choiceButton.commonPartner{flex:0 0 auto;min-width:0;padding:10px 14px}
+@media(max-width:600px){#partnerButtons .choiceButton{flex:1 1 40%}#partnerButtons .choiceButton.commonPartner{flex:1 1 40%}}

@@ -42,7 +42,7 @@ function render(){
  $('eventFilterField').hidden=activeCategory!=='event';$('eventTabs').innerHTML=Object.values(eventLabels).map(name=>'<button type="button" class="categoryButton '+(name===activeEventName?'selected':'')+'" data-event="'+esc(name)+'" aria-pressed="'+(name===activeEventName)+'">'+esc(name)+'</button>').join('');
  $('categoryTabs').innerHTML=categories.map(c=>'<button type="button" class="categoryButton '+(c===activeCategory?'selected':'')+'" data-category="'+c+'" aria-pressed="'+(c===activeCategory)+'">'+categoryLabel[c]+'</button>').join('');
  const ps=partners();if(!ps.includes(activePartner))activePartner=ps[0]||'';
- $('partnerButtons').innerHTML=ps.length?ps.map(p=>'<button type="button" class="choiceButton '+(p===activePartner?'selected':'')+'" data-partner="'+esc(p)+'" aria-pressed="'+(p===activePartner)+'">'+esc(p)+'</button>').join(''):'<p class="emptyInline">登録された取引先はありません。</p>';
+ $('partnerButtons').innerHTML=ps.length?ps.map(p=>'<button type="button" class="choiceButton '+(/共通$/.test(p)?'commonPartner ':'')+(p===activePartner?'selected':'')+'" data-partner="'+esc(p)+'" aria-pressed="'+(p===activePartner)+'">'+esc(p)+'</button>').join(''):'<p class="emptyInline">登録された取引先はありません。</p>';
  const records=visibleItems().filter(x=>x.partner===activePartner);
  const current=records[0];
  $('detailTitle').textContent=activePartner||'取引先を選択してください';
