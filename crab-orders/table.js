@@ -1,16 +1,14 @@
 /* カニ 発注・出荷件数（表）
    ・訳セコ1kg：4社の発注件数・箱数・出荷件数と価格（価格は「せり情報」から。入っていない日は前の日の価格を引き継ぐ）
    ・高級セコ（浜勝）：4サイズの出荷数と単価（単価は入っていない日は前の日を引き継ぐ）
-   ・松葉（浜勝）：9区分の価格。去年の同じ日と並べて比べる
    件数は今までと同じ記録（🦀 取引先名の order / ship）を読み書きするので、ほかの画面とも数字がそろう。
-   箱数・高級セコ・松葉は 1日1件の記録（id: crab-table|日付）に保存する。 */
+   箱数・高級セコは 1日1件の記録（id: crab-table|日付）に保存する。 */
 (()=>{
 'use strict';
 const API='https://flat-disk-51b0.sasaki-8ef.workers.dev',TABLE='crab_table_v1';
 const $=id=>document.getElementById(id);
 const VENDORS=[['山根商店','山根'],['梅吉水産','梅吉'],['中村商店','中村'],['浜勝商店','浜勝']];
 const KOUKYU=[['150x4','150g×4枚'],['150x7','150g×7枚'],['180x3','180g×3枚'],['180x5','180g×5枚']];
-const MATSUBA=[['w15','訳1.5kg'],['600_1','600-690×1'],['700_1','700-790×1'],['800_1','800-890×1'],['900_1','900↑×1'],['600_2','600-690×2'],['700_2','700-790×2'],['800_2','800-890×2'],['900_2','900↑×2']];
 const WD='日月火水木金土',CARRY_DAYS=60;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yen=n=>n==null?'—':'¥'+Math.round(n).toLocaleString('ja-JP');
@@ -47,14 +45,12 @@ function dstr(y,m,d){return y+'-'+pad(m)+'-'+pad(d)}
 function addDays(s,n){const t=new Date(s+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
 function wd(s){return new Date(s+'T00:00:00Z').getUTCDay()}
 function monthDates(y,m){return Array.from({length:daysIn(y,m)},(_,i)=>dstr(y,m,i+1))}
-function lastYear(s){const [y,m,d]=s.split('-');return (Number(y)-1)+'-'+m+'-'+d}
 
 // ── 値の取り出し（引き継ぎつき）
 function getRaw(kind,key,date){
  if(kind==='auction'){const a=auction.get(date+'|'+key);return a?a.v:null}
  const e=extra.get(date)||{};
  if(kind==='kprice')return e.koukyu?.[key]?.price??null;
- if(kind==='mprice')return e.matsuba?.[key]??null;
  return null;
 }
 function withCarry(kind,key,date){
@@ -111,25 +107,10 @@ function renderKoukyu(dates){
  $('hint').textContent='出荷数と単価はマスを押して入力します。単価が入っていない日は、前の日の単価を薄い字で引き継いでいます。「発注件数（記録）」は、発注の記録でメモに「高級セコ」とあるものです。';
  return h;
 }
-function renderMatsuba(dates){
- let h='<thead><tr><th rowspan="2" class="dcol">日付</th>'+MATSUBA.map(([,l])=>`<th colspan="2" class="vh">${l}</th>`).join('')+'</tr><tr>'+MATSUBA.map(()=>'<th class="ly">去年</th><th class="pc">今年</th>').join('')+'</tr></thead><tbody>';
- const col={};
- for(const s of dates){let tr='';
-  for(const [k] of MATSUBA){const ly=withCarry('mprice',k,lastYear(s)),pr=withCarry('mprice',k,s);(col[k]=col[k]||{ly:[],pr:[]});col[k].ly.push(ly.v);col[k].pr.push(pr.v);
-   const up=pr.v!=null&&ly.v!=null?(pr.v>ly.v?' up':pr.v<ly.v?' down':''):'';
-   tr+=cell(ly.v==null?'':yen(ly.v),{cls:'ly'+(ly.own?'':' carried')})+`<td class="pc ed${pr.own?'':' carried'}${up}"${edAttr({k:'mprice',key:k,d:s})}${pr.own||pr.v==null?'':` title="前の日（${pr.from.slice(5).replace('-','/')}）の価格を引き継いでいます"`}>${pr.v==null?'':yen(pr.v)}</td>`}
-  h+=`<tr class="${rowCls(s)}">${dateCell(s)}${tr}</tr>`}
- h+='</tbody><tfoot>';
- for(const [lab,key] of [['平均','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+MATSUBA.map(([k])=>{const c=col[k]||{ly:[],pr:[]};return `<td class="ly">${yen(stats(c.ly)[key])}</td><td class="pc">${yen(stats(c.pr)[key])}</td>`}).join('')+'</tr>';
- h+='</tfoot>';
- $('summary').innerHTML=MATSUBA.map(([k,l])=>{const c=col[k]||{ly:[],pr:[]},a=stats(c.pr).avg,b=stats(c.ly).avg,diff=a!=null&&b!=null?a-b:null;return `<div class="ctCard"><strong>${l}</strong><span>今年の平均 <b>${yen(a)}</b></span><span>去年の平均 ${yen(b)}${diff==null?'':` <em class="${diff>0?'up':diff<0?'down':''}">（${diff>0?'+':''}${Math.round(diff).toLocaleString('ja-JP')}）</em>`}</span></div>`}).join('');
- $('hint').textContent='今年の価格はマスを押して入力します。「去年」は去年の同じ日の価格です（去年の分は、年を去年にして入力できます）。入っていない日は、前の日の価格を薄い字で引き継いでいます。去年より高い日は赤、安い日は青の字です。';
- return h;
-}
 function render(){
  const dates=monthDates(year,month);
  $('table').className='ctTable t-'+tab;
- $('table').innerHTML=tab==='wake'?renderWake(dates):tab==='koukyu'?renderKoukyu(dates):renderMatsuba(dates);
+ $('table').innerHTML=tab==='wake'?renderWake(dates):renderKoukyu(dates);
  document.querySelectorAll('.ctTabs [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
  $('year').value=String(year);$('month').value=String(month);
 }
@@ -143,7 +124,6 @@ function openEditor(td){
  else if(k==='boxes'){const s=VENDORS.find(v=>v[0]===p)[1];title=`${m}/${day}（${wdx}） ${s}`;label='箱数';const b=boxes(d,p);value=b==null?'':String(b)}
  else if(k==='kqty'){title=`${m}/${day}（${wdx}） 高級セコ ${KOUKYU.find(x=>x[0]===key)[1]}`;label='出荷数（セット）';const q=kqty(d,key);value=q==null?'':String(q)}
  else if(k==='kprice'){title=`${m}/${day}（${wdx}） 高級セコ ${KOUKYU.find(x=>x[0]===key)[1]}`;label='単価（円）';const v=getRaw('kprice',key,d);value=v==null?'':String(v);if(v==null){const c=withCarry('kprice',key,d);if(c.v!=null)note='空のままなら、前の日の単価（'+yen(c.v)+'）を引き継ぎます。'}}
- else if(k==='mprice'){title=`${m}/${day}（${wdx}） 松葉 ${MATSUBA.find(x=>x[0]===key)[1]}`;label='価格（円）';const v=getRaw('mprice',key,d);value=v==null?'':String(v);if(v==null){const c=withCarry('mprice',key,d);if(c.v!=null)note='空のままなら、前の日の価格（'+yen(c.v)+'）を引き継ぎます。'}}
  editing={k,d,p,key,t};$('edTitle').textContent=title;$('edLabel').textContent=label;$('edValue').value=value;$('edNote').textContent=note;$('edNote').hidden=!note;$('edStatus').textContent='';
  $('edClear').hidden=k==='count'&&!value;$('editor').showModal();$('edValue').select();
 }
@@ -169,7 +149,6 @@ async function save(clear){
   else if(k==='boxes')await saveExtra(d,m=>setIn(m,['boxes',p],n));
   else if(k==='kqty')await saveExtra(d,m=>setIn(m,['koukyu',key,'qty'],n));
   else if(k==='kprice')await saveExtra(d,m=>setIn(m,['koukyu',key,'price'],n));
-  else if(k==='mprice')await saveExtra(d,m=>setIn(m,['matsuba',key],n));
   $('editor').close();busy=false;await load();$('status').textContent='保存しました';setTimeout(()=>{if($('status').textContent==='保存しました')$('status').textContent=''},2500);
  }catch(e){$('edStatus').textContent=e.message||'保存できませんでした。もう一度押してください。'}finally{busy=false;$('edSave').disabled=false}
 }
@@ -189,7 +168,7 @@ async function exportExcel(){
   const months=[];for(let m=1;m<=12;m++){const ds=monthDates(year,m);if(ds.some(s=>counts.has(s)||extra.has(s)||VENDORS.some(([p])=>auction.has(s+'|'+p))))months.push(m)}if(!months.length)months.push(month);
   const fmtCell=(c,{bold,fill,fmt,align,color}={})=>{c.border=box;if(bold)c.font={bold:true,...(color?{color:{argb:color}}:{})};else if(color)c.font={color:{argb:color}};if(fill)c.fill=fill;if(fmt)c.numFmt=fmt;c.alignment={horizontal:align||'center',vertical:'middle',wrapText:true}};
   const head=(ws,r,c,v,span=1,fill=HEAD)=>{if(span>1)ws.mergeCells(r,c,r,c+span-1);const cell=ws.getCell(r,c);cell.value=v;for(let i=0;i<span;i++)fmtCell(ws.getCell(r,c+i),{bold:true,fill,color:fill===HEAD?'FFFFFFFF':'FF5A2A22'})};
-  const summary={wake:{},koukyu:{},matsuba:{}};
+  const summary={wake:{},koukyu:{}};
   function dayRows(ws,startRow,dates,colsPerDay){dates.forEach((s,i)=>{const r=startRow+i,w=wd(s),[yy,mm,dd]=s.split('-').map(Number);const a=ws.getCell(r,1);a.value=new Date(Date.UTC(yy,mm-1,dd));a.numFmt='m/d';fmtCell(a,{});const b=ws.getCell(r,2);b.value=WD[w];fmtCell(b,{color:w===0?'FFC0392B':w===6?'FF2266B8':undefined});const fill=w===0?SUN:w===6?SAT:null;if(fill)for(let c=1;c<=colsPerDay;c++)ws.getCell(r,c).fill=fill;ws.getRow(r).height=19})}
   function title(ws,text,cols){ws.mergeCells(1,1,1,cols);const c=ws.getCell(1,1);c.value=text;c.font={bold:true,size:14,color:{argb:'FF8E3B2F'}};ws.getRow(1).height=24}
   for(const m of months){
@@ -230,17 +209,6 @@ async function exportExcel(){
     const tcell=ws.getCell(rEnd+1,tc);tcell.value={formula:`SUM(${colL(tc)}${r0}:${colL(tc)}${rEnd})`,result:KOUKYU.reduce((a,[k])=>a+summary.koukyu[m][k].vals.q,0)};fmtCell(tcell,{bold:true,fmt:N,align:'right',fill:TOT});for(const r of [rEnd+2,rEnd+3,rEnd+4])fmtCell(ws.getCell(r,tc),{fill:TOT});
     ws.getColumn(1).width=7;ws.getColumn(2).width=4;for(let c=3;c<=cols;c++)ws.getColumn(c).width=10;
    }
-   // 松葉
-   {const ws=wb.addWorksheet(`松葉 ${m}月`,{views:[{state:'frozen',xSplit:2,ySplit:4}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});const cols=2+MATSUBA.length*2;
-    title(ws,`${year}年${m}月　浜勝 松葉 価格の推移（去年と今年）`,cols);ws.getCell(2,1).value='入っていない日は前の日の価格を引き継ぎ（灰色の字）。今年が去年より高い日は赤字。';ws.getCell(2,1).font={size:9,color:{argb:'FF6B7480'}};
-    head(ws,3,1,'日付',2);head(ws,4,1,'',2,SUB);MATSUBA.forEach(([k,l],i)=>{const c=3+i*2;head(ws,3,c,l,2);head(ws,4,c,'去年',1,SUB);head(ws,4,c+1,'今年',1,SUB)});
-    dayRows(ws,r0,dates,cols);
-    dates.forEach((s,i)=>{const r=r0+i;MATSUBA.forEach(([k],ki)=>{const c=3+ki*2,ly=withCarry('mprice',k,lastYear(s)),pr=withCarry('mprice',k,s);const a=ws.getCell(r,c);a.value=ly.v;fmtCell(a,{fmt:Y,align:'right',color:'FF8A949C'});const b=ws.getCell(r,c+1);b.value=pr.v;fmtCell(b,{fmt:Y,align:'right',color:pr.v!=null&&ly.v!=null&&pr.v>ly.v?'FFC0392B':!pr.own&&pr.v!=null?'FF9AA3AB':undefined});const w=wd(s);for(const x of [a,b]){if(w===0)x.fill=SUN;else if(w===6)x.fill=SAT}})});
-    [['平均',rEnd+1],['最小',rEnd+2],['最大',rEnd+3]].forEach(([l,r])=>{ws.mergeCells(r,1,r,2);const c=ws.getCell(r,1);c.value=l;fmtCell(c,{bold:true,fill:TOT});fmtCell(ws.getCell(r,2),{fill:TOT})});
-    summary.matsuba[m]={};
-    MATSUBA.forEach(([k],ki)=>{const c=3+ki*2;summary.matsuba[m][k]={sheet:ws.name};[[0,s=>lastYear(s),'ly'],[1,s=>s,'ty']].forEach(([j,f,tag])=>{const L=colL(c+j),st=stats(dates.map(s=>withCarry('mprice',k,f(s)).v));[['AVERAGE','avg',rEnd+1],['MIN','min',rEnd+2],['MAX','max',rEnd+3]].forEach(([fn,key,r])=>{const cell=ws.getCell(r,c+j);cell.value=st.n?{formula:`IFERROR(${fn}(${L}${r0}:${L}${rEnd}),"")`,result:Math.round(st[key]*100)/100}:null;fmtCell(cell,{bold:true,fmt:Y,align:'right',fill:TOT})});summary.matsuba[m][k][tag]={avg:`${L}${rEnd+1}`,vals:st}})});
-    ws.getColumn(1).width=7;ws.getColumn(2).width=4;for(let c=3;c<=cols;c++)ws.getColumn(c).width=9;
-   }
   }
   // 数量表（まとめ）：各シートの合計・平均を引用
   const sws=wb.addWorksheet('数量表（まとめ）',{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});
@@ -261,10 +229,6 @@ async function exportExcel(){
   head(sws,r,1,'月',1);KOUKYU.forEach(([,l],i)=>{head(sws,r,2+i*2,l,2)});r++;head(sws,r,1,'',1,SUB);KOUKYU.forEach((_,i)=>{head(sws,r,2+i*2,'出荷数',1,SUB);head(sws,r,3+i*2,'平均単価',1,SUB)});r++;
   for(const m of months){const a=sws.getCell(r,1);a.value=`${m}月`;fmtCell(a,{bold:true});KOUKYU.forEach(([k],i)=>{const o=summary.koukyu[m][k];const c1=sws.getCell(r,2+i*2);c1.value=ref(o.sheet,o.q,o.vals.q);fmtCell(c1,{fmt:N,align:'right'});const c2=sws.getCell(r,3+i*2);c2.value=ref(o.sheet,o.avg,o.vals.avg==null?null:Math.round(o.vals.avg*100)/100);fmtCell(c2,{fmt:Y,align:'right'})});r++}
   r++;
-  // 松葉
-  sws.getCell(r,1).value='松葉（浜勝）　平均価格';sws.getCell(r,1).font={bold:true,size:12,color:{argb:'FF8E3B2F'}};r++;
-  head(sws,r,1,'区分',1);months.forEach((m,i)=>head(sws,r,2+i*2,`${m}月`,2));r++;head(sws,r,1,'',1,SUB);months.forEach((_,i)=>{head(sws,r,2+i*2,'去年',1,SUB);head(sws,r,3+i*2,'今年',1,SUB)});r++;
-  for(const [k,l] of MATSUBA){const a=sws.getCell(r,1);a.value=l;fmtCell(a,{bold:true});months.forEach((m,i)=>{const o=summary.matsuba[m][k];[['ly',0],['ty',1]].forEach(([tag,j])=>{const c=sws.getCell(r,2+i*2+j);const v=o[tag].vals.avg;c.value=ref(o.sheet,o[tag].avg,v==null?null:Math.round(v*100)/100);fmtCell(c,{fmt:Y,align:'right',color:j===0?'FF8A949C':undefined})})});r++}
   sws.getColumn(1).width=16;for(let c=2;c<=Math.max(8,1+months.length*2,9);c++)sws.getColumn(c).width=11;
   const buf=await wb.xlsx.writeBuffer(),blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download=`カニ_発注出荷件数と価格_${year}年.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);

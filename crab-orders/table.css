@@ -50,7 +50,6 @@ body{margin:0;background:#fffaf7;color:#2c2c2b;font:14px/1.5 -apple-system,Blink
 .ctTable tfoot tr.stat:nth-last-child(3) th,.ctTable tfoot tr.stat:nth-last-child(3) td{bottom:62px}
 .ctTable tfoot tr.stat:nth-last-child(2) th,.ctTable tfoot tr.stat:nth-last-child(2) td{bottom:31px}
 .ctTable tfoot tr.stat:last-child th,.ctTable tfoot tr.stat:last-child td{bottom:0}
-.ctTable.t-matsuba tfoot tr.stat:nth-last-child(3) th,.ctTable.t-matsuba tfoot tr.stat:nth-last-child(3) td{bottom:62px}
 .ctTable tfoot .dcol{z-index:2;background:#fdf3e7}
 .ctTable td.pc+td,.ctTable th.pc+th{border-left:2px solid #ead2ca}
 .ctEditor{border:0;border-radius:14px;padding:0;width:min(380px,calc(100vw - 24px));box-shadow:0 18px 50px rgb(0 0 0/.25)}
