@@ -68,6 +68,23 @@ async function exportExcel(){
   ws1.mergeCells('A2:I2');ws1.getCell('A2').value='出力日時：'+now+'　／　空欄は未入力、0は0件。クレーム率は入力した件数の合計÷出荷数です。';ws1.getCell('A2').font={size:10,color:{argb:'FF5F6F7D'}};
   if(cur.length)table(ws1,4,base,cur,totalsFor(cur));else ws1.getCell('A4').value='この年度のデータはありません。';
   {const gr=cur.filter(d=>d.rate!==null);if(gr.length){const img=wb.addImage({base64:stackedChart(gr,label+'　クレーム率（'+year+'年・内訳）'),extension:'png'}),top=4+cur.length+3,w=Math.max(720,gr.length*90+120);ws1.getCell('A'+(top-1)).value='グラフ：取引先ごとのクレーム率（色は内訳）';ws1.getCell('A'+(top-1)).font={bold:true,color:{argb:'FF1F4A68'}};ws1.addImage(img,{tl:{col:0,row:top-1},ext:{width:w*0.8,height:336}})}}
+  // 理由別の件数（入力用）：理由ごとに件数を入れると合計が自動で出る
+  {const reasons=[...topics.filter(t=>!/対応確定後|^その他$|年末年始に食べたい/.test(t)),'その他'],extra=3,INPUT={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF8DC'}};
+   const ws=wb.addWorksheet('理由別の件数（入力用）',{views:[{state:'frozen',xSplit:1,ySplit:4}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});
+   const ps=cur.map(d=>d.partner),colL=n=>{let t='';n++;while(n>0){const m=(n-1)%26;t=String.fromCharCode(65+m)+t;n=Math.floor((n-1)/26)}return t};
+   const lastCol=ps.length+2;ws.mergeCells(1,1,1,Math.max(lastCol,6));ws.getCell('A1').value=label+'　クレームの理由別の件数　'+year+'年';ws.getCell('A1').font={bold:true,size:15,color:{argb:'FF1F4A68'}};ws.getRow(1).height=26;
+   ws.mergeCells(2,1,2,Math.max(lastCol,6));ws.getCell('A2').value='黄色の欄に件数を入れると、合計は自動で計算されます。理由は空いている行に書き足せます。';ws.getCell('A2').font={size:10,color:{argb:'FF5F6F7D'}};
+   const head=(r,list)=>{const row=ws.getRow(r);list.forEach((h,i)=>{const c=row.getCell(i+1);c.value=h;c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill=HEAD;c.border=box;c.alignment={horizontal:'center',vertical:'middle',wrapText:true}});row.height=30};
+   const grid=(top,colsN,title)=>{ws.getCell(top-1,1).value=title;ws.getCell(top-1,1).font={bold:true,color:{argb:'FF1F4A68'}};const rows=[...reasons,...Array(extra).fill('')];rows.forEach((name,i)=>{const r=top+1+i,row=ws.getRow(r);const a=row.getCell(1);a.value=name||null;a.border=box;if(!name)a.fill=INPUT;for(let c=2;c<2+colsN;c++){const cell=row.getCell(c);cell.fill=INPUT;cell.border=box;cell.numFmt=N;cell.alignment={horizontal:'right'}}const t=row.getCell(2+colsN);t.value={formula:'SUM('+colL(1)+r+':'+colL(colsN)+r+')'};t.font={bold:true};t.fill=TOTAL;t.border=box;t.numFmt=N;row.height=22});
+    const tr=top+1+rows.length,trow=ws.getRow(tr);trow.getCell(1).value='合計';for(let c=1;c<=2+colsN;c++){const cell=trow.getCell(c);if(c>1)cell.value={formula:'SUM('+colL(c-1)+(top+1)+':'+colL(c-1)+(tr-1)+')'};cell.font={bold:true};cell.fill=TOTAL;cell.border=box;cell.numFmt=N}trow.height=24;return tr};
+   // 表1：理由 × 取引先
+   head(4,['理由',...ps,'合計']);const t1=grid(4,ps.length,'');
+   const ref=t1+1,rrow=ws.getRow(ref);rrow.getCell(1).value='（参考）集計の合計件数';rrow.getCell(1).font={color:{argb:'FF5F6F7D'}};cur.forEach((d,i)=>{const c=rrow.getCell(2+i);c.value=d.total;c.numFmt=N;c.font={color:{argb:'FF5F6F7D'}}});
+   const dif=ref+1,drow=ws.getRow(dif);drow.getCell(1).value='差（理由の合計－集計）';drow.getCell(1).font={color:{argb:'FF5F6F7D'}};cur.forEach((d,i)=>{const L=colL(1+i);const c=drow.getCell(2+i);c.value={formula:'IF('+L+ref+'="","",'+L+t1+'-'+L+ref+')'};c.numFmt='+#,##0;-#,##0;0';c.font={color:{argb:'FFC0392B'}}});
+   // 表2：理由 × 対応の区分
+   const top2=dif+4,cats2=['弊社負担','取引先負担','返金','その他'];head(top2,['理由（対応の区分ごと）',...cats2,'合計']);grid(top2,cats2.length,'対応の区分ごと（返金の理由などを数えるとき）');
+   ws.getColumn(1).width=26;for(let c=2;c<=Math.max(lastCol,6);c++)ws.getColumn(c).width=12;
+  }
   // 2. 全年度の一覧
   const all=items.map(rowOf).filter(d=>d.ship!==null||d.total!==null).sort((a,b)=>b.year-a.year||a.partner.localeCompare(b.partner,'ja'));
   const ws2=wb.addWorksheet('全年度の一覧',{views:[{state:'frozen',ySplit:1}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9,printTitlesRow:'1:1'}});
