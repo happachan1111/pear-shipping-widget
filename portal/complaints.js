@@ -81,8 +81,6 @@ async function exportExcel(){const year=today; // いつも今年の分を書き
    head(4,['理由',...ps,'合計']);const t1=grid(4,ps.length,'');
    const ref=t1+1,rrow=ws.getRow(ref);rrow.getCell(1).value='（参考）集計の合計件数';rrow.getCell(1).font={color:{argb:'FF5F6F7D'}};cur.forEach((d,i)=>{const c=rrow.getCell(2+i);c.value=d.total;c.numFmt=N;c.font={color:{argb:'FF5F6F7D'}}});
    const dif=ref+1,drow=ws.getRow(dif);drow.getCell(1).value='差（理由の合計－集計）';drow.getCell(1).font={color:{argb:'FF5F6F7D'}};cur.forEach((d,i)=>{const L=colL(1+i);const c=drow.getCell(2+i);c.value={formula:'IF('+L+ref+'="","",'+L+t1+'-'+L+ref+')'};c.numFmt='+#,##0;-#,##0;0';c.font={color:{argb:'FFC0392B'}}});
-   // 表2：理由 × 対応の区分
-   const top2=dif+4,cats2=['弊社負担','取引先負担','返金','その他'];head(top2,['理由（対応の区分ごと）',...cats2,'合計']);grid(top2,cats2.length,'対応の区分ごと（返金の理由などを数えるとき）');
    ws.getColumn(1).width=26;for(let c=2;c<=Math.max(lastCol,6);c++)ws.getColumn(c).width=12;
   }
   // 2. 全年度の一覧
