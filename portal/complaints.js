@@ -42,7 +42,7 @@ function groupedChart(partners,years,get,title){const pal=['#e0e6ea','#cbd4da','
  const max=niceMax(Math.max(0,...partners.flatMap(p=>years.map(y=>get(p,y)||0)))*1.12);
  return chartCanvas(W,H,g=>{const ph=frame(g,W,H,title,cols,max,L,T,R,B),slot=(W-L-R)/partners.length,bw=Math.min(24,slot*.8/years.length);
   partners.forEach((p,i)=>{const cx=L+slot*(i+.5),x0=cx-bw*years.length/2;years.forEach((y,j)=>{const v=get(p,y);if(v==null)return;const h=v/max*ph;g.fillStyle=cols[j][1];g.fillRect(x0+j*bw+1,T+ph-h,bw-2,h)});label(g,p,cx,T+ph+18,slot)})})}
-async function exportExcel(){
+async function exportExcel(){const year=today; // いつも今年の分を書き出す
  const btn=$('excel'),st=$('excelStatus');if(btn.disabled)return;btn.disabled=true;st.textContent='作成中…';
  try{
   const E=await loadExcel(),label=kind==='pear'?'梨・柿':'カニ',wb=new E.Workbook();wb.creator='ティアラムポータル';wb.created=new Date();
