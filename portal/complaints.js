@@ -26,6 +26,22 @@ $('eventName').textContent=kind==='pear'?'梨・柿':'カニ';const topics=kind=
 // ── Excelで書き出す（この年度の集計／全年度の一覧／取引先×年度のクレーム率）
 let excelLib=null;
 function loadExcel(){if(window.ExcelJS)return Promise.resolve(window.ExcelJS);if(!excelLib)excelLib=new Promise((ok,ng)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.onload=()=>window.ExcelJS?ok(window.ExcelJS):ng(Error('lib'));sc.onerror=()=>{excelLib=null;ng(Error('lib'))};document.head.appendChild(sc)});return excelLib}
+// グラフを画像にしてExcelに貼る（Excelの中でも見られるように）
+function niceMax(v){if(!(v>0))return 0.01;const p=Math.pow(10,Math.floor(Math.log10(v))),n=v/p;return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p}
+function pct(v){return (Math.round(v*10000)/100).toFixed(2)+'%'}
+function chartCanvas(W,H,draw){const sc=2,c=document.createElement('canvas');c.width=W*sc;c.height=H*sc;const g=c.getContext('2d');g.scale(sc,sc);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.font='13px "Yu Gothic UI","Meiryo","Hiragino Sans",sans-serif';g.textBaseline='middle';draw(g);return c.toDataURL('image/png').split(',')[1]}
+function frame(g,W,H,title,legend,max,L,T,R,B){g.fillStyle='#1f4a68';g.font='bold 16px "Yu Gothic UI","Meiryo",sans-serif';g.textAlign='left';g.fillText(title,L,18);g.font='12px "Yu Gothic UI","Meiryo",sans-serif';let x=L;for(const [name,col] of legend){g.fillStyle=col;g.fillRect(x,38,12,12);g.fillStyle='#33475b';g.fillText(name,x+16,44);x+=g.measureText(name).width+34}
+ const ph=H-T-B;g.strokeStyle='#e1e8ee';g.lineWidth=1;g.textAlign='right';g.fillStyle='#5f6f7d';for(let i=0;i<=4;i++){const y=T+ph-ph*i/4;g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText(pct(max*i/4),L-6,y)}g.strokeStyle='#9aaab7';g.beginPath();g.moveTo(L,T+ph);g.lineTo(W-R,T+ph);g.stroke();return ph}
+function label(g,text,x,y,w){g.save();g.fillStyle='#33475b';g.textAlign='center';let t=String(text);while(g.measureText(t).width>w-4&&t.length>2)t=t.slice(0,-2)+'…';g.fillText(t,x,y);g.restore()}
+function stackedChart(rows,title){const cats=[['company','弊社負担','#287bb3'],['vendor','取引先負担','#d47d2c'],['refund','返金','#8a69a4'],['other','その他','#788e9b']],W=Math.max(720,rows.length*90+120),H=420,L=70,T=70,R=20,B=50;
+ const max=niceMax(Math.max(...rows.map(r=>r.rate||0))*1.12);
+ return chartCanvas(W,H,g=>{const ph=frame(g,W,H,title,cats.map(c=>[c[1],c[2]]),max,L,T,R,B),slot=(W-L-R)/rows.length,bw=Math.min(56,slot*.55);
+  rows.forEach((r,i)=>{const cx=L+slot*(i+.5);let y=T+ph;if(r.rate!=null&&r.ship>0)for(const [k,,col] of cats){const v=r[k];if(!v)continue;const h=v/r.ship/max*ph;g.fillStyle=col;g.fillRect(cx-bw/2,y-h,bw,h);y-=h}
+   g.fillStyle='#1f2d3a';g.textAlign='center';g.font='bold 12px "Yu Gothic UI","Meiryo",sans-serif';g.fillText(r.rate==null?'—':pct(r.rate),cx,y-10);g.font='12px "Yu Gothic UI","Meiryo",sans-serif';label(g,r.partner,cx,T+ph+18,slot)})})}
+function groupedChart(partners,years,get,title){const pal=['#e0e6ea','#cbd4da','#b0bcc5','#8fa0ac','#d47d2c','#287bb3'],sl=pal.slice(Math.max(0,pal.length-years.length)),cols=years.map((y,i)=>[y+'年',sl[i]||pal[pal.length-1]]),W=Math.max(720,partners.length*(years.length*22+40)+120),H=420,L=70,T=70,R=20,B=50;
+ const max=niceMax(Math.max(0,...partners.flatMap(p=>years.map(y=>get(p,y)||0)))*1.12);
+ return chartCanvas(W,H,g=>{const ph=frame(g,W,H,title,cols,max,L,T,R,B),slot=(W-L-R)/partners.length,bw=Math.min(24,slot*.8/years.length);
+  partners.forEach((p,i)=>{const cx=L+slot*(i+.5),x0=cx-bw*years.length/2;years.forEach((y,j)=>{const v=get(p,y);if(v==null)return;const h=v/max*ph;g.fillStyle=cols[j][1];g.fillRect(x0+j*bw+1,T+ph-h,bw-2,h)});label(g,p,cx,T+ph+18,slot)})})}
 async function exportExcel(){
  const btn=$('excel'),st=$('excelStatus');if(btn.disabled)return;btn.disabled=true;st.textContent='作成中…';
  try{
@@ -51,6 +67,7 @@ async function exportExcel(){
   ws1.mergeCells('A1:I1');ws1.getCell('A1').value=label+'　クレーム・問い合わせ集計　'+year+'年';ws1.getCell('A1').font={bold:true,size:15,color:{argb:'FF1F4A68'}};ws1.getRow(1).height=26;
   ws1.mergeCells('A2:I2');ws1.getCell('A2').value='出力日時：'+now+'　／　空欄は未入力、0は0件。クレーム率は入力した件数の合計÷出荷数です。';ws1.getCell('A2').font={size:10,color:{argb:'FF5F6F7D'}};
   if(cur.length)table(ws1,4,base,cur,totalsFor(cur));else ws1.getCell('A4').value='この年度のデータはありません。';
+  {const gr=cur.filter(d=>d.rate!==null);if(gr.length){const img=wb.addImage({base64:stackedChart(gr,label+'　クレーム率（'+year+'年・内訳）'),extension:'png'}),top=4+cur.length+3,w=Math.max(720,gr.length*90+120);ws1.getCell('A'+(top-1)).value='グラフ：取引先ごとのクレーム率（色は内訳）';ws1.getCell('A'+(top-1)).font={bold:true,color:{argb:'FF1F4A68'}};ws1.addImage(img,{tl:{col:0,row:top-1},ext:{width:w*0.8,height:336}})}}
   // 2. 全年度の一覧
   const all=items.map(rowOf).filter(d=>d.ship!==null||d.total!==null).sort((a,b)=>b.year-a.year||a.partner.localeCompare(b.partner,'ja'));
   const ws2=wb.addWorksheet('全年度の一覧',{views:[{state:'frozen',ySplit:1}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9,printTitlesRow:'1:1'}});
@@ -62,6 +79,7 @@ async function exportExcel(){
   ws3.getCell('A1').value='取引先ごとのクレーム率（空欄はデータなし）';ws3.getCell('A1').font={bold:true,color:{argb:'FF1F4A68'}};
   const pd=partners.map(p=>{const o={partner:p};for(const y of years){const d=all.find(r=>r.partner===p&&r.year===y);o[y]=d?d.rate:null}return o});
   table(ws3,2,[{h:'取引先',v:d=>d.partner,w:22},...years.map(y=>({h:y+'年',v:d=>d[y],fmt:P,w:11}))],pd,null);
+  {const gp=pd.filter(o=>years.some(y=>o[y]!=null));if(gp.length&&years.length){const img=wb.addImage({base64:groupedChart(gp.map(o=>o.partner),years,(p,y)=>(gp.find(o=>o.partner===p)||{})[y],label+'　取引先ごとのクレーム率（年度の比べ）'),extension:'png'}),top=2+pd.length+3,w=Math.max(720,gp.length*(years.length*22+40)+120);ws3.addImage(img,{tl:{col:0,row:top-1},ext:{width:w*0.8,height:336}})}}
   const buf=await wb.xlsx.writeBuffer(),blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download=label.replace('・','')+'_クレーム問い合わせ集計_'+year+'年.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
   st.textContent='ダウンロードしました';
