@@ -69,7 +69,7 @@ async function exportExcel(){
   if(cur.length)table(ws1,4,base,cur,totalsFor(cur));else ws1.getCell('A4').value='この年度のデータはありません。';
   {const gr=cur.filter(d=>d.rate!==null);if(gr.length){const img=wb.addImage({base64:stackedChart(gr,label+'　クレーム率（'+year+'年・内訳）'),extension:'png'}),top=4+cur.length+3,w=Math.max(720,gr.length*90+120);ws1.getCell('A'+(top-1)).value='グラフ：取引先ごとのクレーム率（色は内訳）';ws1.getCell('A'+(top-1)).font={bold:true,color:{argb:'FF1F4A68'}};ws1.addImage(img,{tl:{col:0,row:top-1},ext:{width:w*0.8,height:336}})}}
   // 理由別の件数（入力用）：理由ごとに件数を入れると合計が自動で出る
-  {const reasons=[...topics.filter(t=>!/対応確定後|^その他$|年末年始に食べたい/.test(t)),'その他'],extra=3,INPUT={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF8DC'}};
+  {const reasons=kind==='crab'?['身が少ない','内子が少ない','味噌が少ない','水っぽい','美味しくない','小さい','ヤケ・キズ','外子がついていない','砂','重量不足','足の本数不足','その他']:[...topics.filter(t=>!/対応確定後|^その他$|年末年始に食べたい/.test(t)),'その他'],extra=3,INPUT={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF8DC'}};
    const ws=wb.addWorksheet('理由別の件数（入力用）',{views:[{state:'frozen',xSplit:1,ySplit:4}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});
    const ps=cur.map(d=>d.partner),colL=n=>{let t='';n++;while(n>0){const m=(n-1)%26;t=String.fromCharCode(65+m)+t;n=Math.floor((n-1)/26)}return t};
    const lastCol=ps.length+2;ws.mergeCells(1,1,1,Math.max(lastCol,6));ws.getCell('A1').value=label+'　クレームの理由別の件数　'+year+'年';ws.getCell('A1').font={bold:true,size:15,color:{argb:'FF1F4A68'}};ws.getRow(1).height=26;
