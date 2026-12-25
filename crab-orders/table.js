@@ -20,7 +20,7 @@ let rows=[],year=TY,month=TM,tab='wake',busy=false;
 let counts=new Map(),auction=new Map(),extra=new Map(),extraRows=new Map();
 
 // ── 読み込み
-async function api(path,opt={}){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),30000);try{const r=await fetch(API+path,{cache:'no-store',credentials:'omit',...opt,headers:opt.body?{'Content-Type':'application/json'}:{},signal:ac.signal});if(!r.ok)throw Error('通信エラー '+r.status);return r.status===204?{}:await r.json()}finally{clearTimeout(t)}}
+async function api(path,opt={}){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),30000);try{const r=await fetch(API+path,{cache:'no-store',credentials:'omit',...opt,headers:opt.body?{'Content-Type':'application/json'}:{},signal:ac.signal});if(!r.ok)throw Error('通信エラー '+r.status);return r.status===204?{}:await r.json()}catch(e){if(e instanceof TypeError||e.name==='AbortError')throw Error('共有データのサーバーにつながりませんでした。少し待ってから、もう一度お試しください。');throw e}finally{clearTimeout(t)}}
 const company=r=>String(r.partner||'').replace(/^🦀\s*/,'');
 const isCount=r=>String(r.partner||'').startsWith('🦀 ')&&['order','ship'].includes(r.record_type||'order');
 const isKoukyu=r=>/高級/.test(String(r.memo||''));
@@ -104,7 +104,7 @@ function renderKoukyu(dates){
  for(const [lab,key] of [['平均単価','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+KOUKYU.map(([k])=>`<td></td><td class="pc">${yen(stats((col[k]||{pr:[]}).pr)[key])}</td>`).join('')+'<td colspan="2"></td></tr>';
  h+='</tfoot>';
  $('summary').innerHTML=KOUKYU.map(([k,l])=>`<div class="ctCard"><strong>${l}</strong><span>出荷 <b>${num((col[k]||{q:0}).q)}</b>セット</span><span>平均単価 <b>${yen(stats((col[k]||{pr:[]}).pr).avg)}</b></span></div>`).join('')+`<div class="ctCard all"><strong>高級セコ合計</strong><span>出荷 <b>${num(tot)}</b>セット</span><span>発注の記録 <b>${num(ord)}</b>件</span></div>`;
- $('hint').textContent='出荷数と単価はマスを押して入力します。単価が入っていない日は、前の日の単価を薄い字で引き継いでいます。「発注件数（記録）」は、発注の記録でメモに「高級セコ」とあるものです。';
+ $('hint').textContent='出荷数と単価はマスを押すと、その場で入力できます（Enterで保存して下へ、Tabで右へ、Escでやめる）。単価が入っていない日は、前の日の単価を薄い字で引き継いでいます。「発注件数（記録）」は、発注の記録でメモに「高級セコ」とあるものです。';
  return h;
 }
 function render(){
@@ -116,18 +116,54 @@ function render(){
 }
 
 // ── 入力
-let editing=null;
-function openEditor(td){
- if(busy)return;const k=td.dataset.k,d=td.dataset.d,p=td.dataset.p,key=td.dataset.key,t=td.dataset.t;const [,m,day]=d.split('-').map(Number),wdx=WD[wd(d)];
- let title='',label='',value='',note='';
- if(k==='count'){const s=VENDORS.find(v=>v[0]===p)[1];title=`${m}/${day}（${wdx}） ${s}`;label=(t==='order'?'発注':'出荷')+'件数';value=hasCount(d,p,t)?String(count(d,p,t)):'';note='今までのカレンダーと同じ記録です。ほかの画面の件数も変わります。'}
- else if(k==='boxes'){const s=VENDORS.find(v=>v[0]===p)[1];title=`${m}/${day}（${wdx}） ${s}`;label='箱数';const b=boxes(d,p);value=b==null?'':String(b)}
- else if(k==='kqty'){title=`${m}/${day}（${wdx}） 高級セコ ${KOUKYU.find(x=>x[0]===key)[1]}`;label='出荷数（セット）';const q=kqty(d,key);value=q==null?'':String(q)}
- else if(k==='kprice'){title=`${m}/${day}（${wdx}） 高級セコ ${KOUKYU.find(x=>x[0]===key)[1]}`;label='単価（円）';const v=getRaw('kprice',key,d);value=v==null?'':String(v);if(v==null){const c=withCarry('kprice',key,d);if(c.v!=null)note='空のままなら、前の日の単価（'+yen(c.v)+'）を引き継ぎます。'}}
- editing={k,d,p,key,t};$('edTitle').textContent=title;$('edLabel').textContent=label;$('edValue').value=value;$('edNote').textContent=note;$('edNote').hidden=!note;$('edStatus').textContent='';
- $('edClear').hidden=k==='count'&&!value;$('editor').showModal();$('edValue').select();
+let editing=null,pendingRef=null;
+// ── マスの中でそのまま入力（Enterで保存して下のマスへ、Tabで右のマスへ、Escでやめる）
+function curValue(k,d,p,key,t){
+ if(k==='count')return hasCount(d,p,t)?String(count(d,p,t)):'';
+ if(k==='boxes'){const b=boxes(d,p);return b==null?'':String(b)}
+ if(k==='kqty'){const q=kqty(d,key);return q==null?'':String(q)}
+ if(k==='kprice'){const v=getRaw('kprice',key,d);return v==null?'':String(v)}
+ return '';
 }
-function readValue(){const s=$('edValue').value.normalize('NFKC').replace(/[,円¥\s]/g,'');if(s==='')return null;if(!/^\d+$/.test(s))throw Error('数字で入力してください。');return Number(s)}
+function cellKey(td){return [td.dataset.k,td.dataset.p||'',td.dataset.key||'',td.dataset.t||''].join('|')}
+function findCell(ref){return [...$('table').querySelectorAll('td.ed')].find(td=>cellKey(td)===ref.key&&td.dataset.d===ref.d)}
+function neighbor(td,dir){
+ if(dir==='down'||dir==='up'){const key=cellKey(td),all=[...$('table').querySelectorAll('td.ed')].filter(x=>cellKey(x)===key),i=all.indexOf(td);return all[i+(dir==='down'?1:-1)]||null}
+ const row=[...td.parentElement.querySelectorAll('td.ed')],i=row.indexOf(td);return row[i+(dir==='right'?1:-1)]||null;
+}
+function openEditor(td){
+ if(!td)return;if(busy){pendingRef={key:cellKey(td),d:td.dataset.d};return}if(editing){if(editing.td===td)return;const inp=editing.td.querySelector('input');if(inp&&inp.value!==editing.orig){pendingRef={key:cellKey(td),d:td.dataset.d};commit(null);return}closeEditor(false)}
+ const k=td.dataset.k,d=td.dataset.d,p=td.dataset.p,key=td.dataset.key,t=td.dataset.t,value=curValue(k,d,p,key,t);
+ const label=k==='count'?(t==='order'?'発注件数':'出荷件数'):k==='boxes'?'箱数':k==='kqty'?'出荷数':'単価';
+ editing={td,k,d,p,key,t,orig:value,html:td.innerHTML};
+ td.classList.add('editing');td.innerHTML=`<input class="cellInput" type="text" inputmode="numeric" autocomplete="off" aria-label="${esc(label)}" value="${esc(value)}">`;
+ const inp=td.querySelector('input');inp.focus();inp.select();
+ inp.addEventListener('keydown',e=>{
+  if(e.isComposing)return;
+  if(e.key==='Escape'){e.preventDefault();closeEditor(false);return}
+  if(e.key==='Enter'){e.preventDefault();commit(e.shiftKey?'up':'down')}
+  else if(e.key==='Tab'){e.preventDefault();commit(e.shiftKey?'left':'right')}
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();commit(e.key==='ArrowDown'?'down':'up')}
+ });
+ inp.addEventListener('blur',()=>{setTimeout(()=>{if(editing&&editing.td===td&&!busy)commit(null)},0)});
+}
+function closeEditor(keepStatus){if(!editing)return;const {td,html}=editing;editing=null;td.classList.remove('editing','saving','bad');td.innerHTML=html;if(!keepStatus)td.removeAttribute('title')}
+function readValue(raw){const s=String(raw).normalize('NFKC').replace(/[,円¥\s]/g,'');if(s==='')return null;if(!/^\d+$/.test(s))throw Error('数字で入力してください。');return Number(s)}
+async function commit(dir){
+ if(!editing||busy)return;const ed=editing,{td,k,d,p,key,t,orig}=ed,inp=td.querySelector('input');
+ const next=dir?neighbor(td,dir):null,nextRef=next?{key:cellKey(next),d:next.dataset.d}:null;
+ let n;try{n=readValue(inp.value)}catch(e){td.classList.add('bad');$('status').textContent=e.message;inp.focus();return}
+ if((n==null?'':String(n))===orig){closeEditor(false);if(next)openEditor(next);return}
+ busy=true;td.classList.add('saving');inp.disabled=true;$('status').textContent='保存中…';
+ try{
+  if(k==='count')await saveCount(d,p,t,n);
+  else if(k==='boxes')await saveExtra(d,m=>setIn(m,['boxes',p],n));
+  else if(k==='kqty')await saveExtra(d,m=>setIn(m,['koukyu',key,'qty'],n));
+  else if(k==='kprice')await saveExtra(d,m=>setIn(m,['koukyu',key,'price'],n));
+  editing=null;busy=false;await load();$('status').textContent='保存しました';setTimeout(()=>{if($('status').textContent==='保存しました')$('status').textContent=''},2500);
+  const go=nextRef||pendingRef;pendingRef=null;if(go)openEditor(findCell(go));
+ }catch(e){busy=false;pendingRef=null;td.classList.remove('saving');td.classList.add('bad');inp.disabled=false;inp.focus();$('status').textContent=e.message||'保存できませんでした。もう一度Enterを押してください。'}
+}
 async function saveCount(d,p,t,n){
  const latest=await api('/orders/data'),list=(latest.rows||[]).filter(r=>isCount(r)&&r.date===d&&company(r)===p&&(r.record_type||'order')===t&&!(t==='order'&&p==='浜勝商店'&&isKoukyu(r)));
  const field=t==='order'?'order_count':'ship_count';
@@ -141,17 +177,6 @@ async function saveExtra(d,mutate){
  await api('/orders/rows'+(row?'/'+encodeURIComponent(id):''),{method:row?'PUT':'POST',body:JSON.stringify(body)});
 }
 const setIn=(m,path,v)=>{let o=m;for(let i=0;i<path.length-1;i++){o[path[i]]=o[path[i]]&&typeof o[path[i]]==='object'?o[path[i]]:{};o=o[path[i]]}const last=path[path.length-1];if(v==null)delete o[last];else o[last]=v};
-async function save(clear){
- if(!editing||busy)return;let n;try{n=clear?null:readValue()}catch(e){$('edStatus').textContent=e.message;return}
- busy=true;$('edSave').disabled=true;$('edStatus').textContent='保存中…';const {k,d,p,key,t}=editing;
- try{
-  if(k==='count')await saveCount(d,p,t,n);
-  else if(k==='boxes')await saveExtra(d,m=>setIn(m,['boxes',p],n));
-  else if(k==='kqty')await saveExtra(d,m=>setIn(m,['koukyu',key,'qty'],n));
-  else if(k==='kprice')await saveExtra(d,m=>setIn(m,['koukyu',key,'price'],n));
-  $('editor').close();busy=false;await load();$('status').textContent='保存しました';setTimeout(()=>{if($('status').textContent==='保存しました')$('status').textContent=''},2500);
- }catch(e){$('edStatus').textContent=e.message||'保存できませんでした。もう一度押してください。'}finally{busy=false;$('edSave').disabled=false}
-}
 
 // ── Excel
 let libLoading=null;
@@ -245,8 +270,8 @@ $('year').onchange=()=>{year=Number($('year').value);render()};$('month').onchan
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('thisMonth').onclick=()=>{year=TY;month=TM;render()};
 $('reload').onclick=load;$('excel').onclick=exportExcel;
 document.querySelector('.ctTabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;render()}};
-$('table').addEventListener('click',e=>{const td=e.target.closest('td.ed');if(td)openEditor(td)});
-$('edForm').addEventListener('submit',e=>{e.preventDefault();save(false)});$('edCancel').onclick=()=>$('editor').close();$('edClear').onclick=()=>save(true);
+$('table').addEventListener('click',e=>{const td=e.target.closest('td.ed');if(td&&!td.classList.contains('editing'))openEditor(td)});
+
 try{parent.postMessage({type:'portal-tool-ready'},location.origin)}catch{}
 load();
 })();
