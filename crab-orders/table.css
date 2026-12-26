@@ -63,10 +63,10 @@ body{margin:0;background:#fffaf7;color:#2c2c2b;font:14px/1.5 -apple-system,Blink
 .ctEdButtons button[hidden]{display:none}
 .ctEdButtons .primary{background:#c8665a;border-color:#c8665a;color:#fff;font-weight:700}
 @media(max-width:700px){.ct{padding:12px 10px 40px}.ctControls{align-items:stretch;width:100%}.ctMonth,.ctActions{justify-content:flex-start}.ctTitle h1{font-size:19px}.ctScroll{max-height:none}.ctTable tfoot th,.ctTable tfoot td{position:static}.ctSummary .ctCard{flex-basis:45%}}
-.ctTable td.ed.editing{padding:0!important;background:#fff!important;box-shadow:inset 0 0 0 2px #236db7}
+.ctTable td.ed.editing{position:relative;background:#fff!important;box-shadow:inset 0 0 0 2px #236db7}
 .ctTable td.ed.saving{box-shadow:inset 0 0 0 2px #9aa3ab}
 .ctTable td.ed.bad{box-shadow:inset 0 0 0 2px #c0392b}
-.ctTable .cellInput{box-sizing:border-box;display:block;width:100%;min-width:0;height:100%;min-height:30px;margin:0;padding:4px 6px;border:0;outline:0;background:transparent;font:inherit;font-weight:700;text-align:right;color:#1f2a33}
+.ctTable .cellInput{position:absolute;inset:0;box-sizing:border-box;display:block;width:100%;min-width:0;height:100%;margin:0;padding:inherit;border:0;outline:0;background:transparent;font:inherit;font-weight:700;text-align:right;color:#1f2a33}
 .ctTable .cellInput:disabled{color:#9aa3ab}
 /* 編集中のマスがどこか分かるように（長期休暇と同じ青の枠と薄い青） */
 .ctTable td.ed.editing{box-shadow:inset 0 0 0 2px #126fbd!important;background:#eaf3fc!important}
