@@ -96,8 +96,13 @@ export default {
       }
 
       if (url.pathname === '/orders/data' && request.method === 'GET') {
-        await initOrders(env);
-        const rows = (await env.DB.prepare('SELECT * FROM orders ORDER BY date DESC, partner').all()).results.map(row => ({...row, comments: JSON.parse(row.comments || '[]')}));
+        // 画像・PDFなどの添付ファイル（data: で保存）は重いので、ふだんは中身を外して返す。
+        // 掲示板・選果表・アーカイブなど中身が必要な画面は ?files=1 を付けて呼ぶ。
+        const withFiles = url.searchParams.get('files') === '1';
+        const fileCols = withFiles
+          ? 'sheet_url, 0 AS file_omitted'
+          : "CASE WHEN substr(sheet_url,1,5)='data:' THEN '' ELSE sheet_url END AS sheet_url, CASE WHEN substr(sheet_url,1,5)='data:' THEN 1 ELSE 0 END AS file_omitted";
+        const rows = (await env.DB.prepare(`SELECT id, date, partner, record_type, order_count, ship_count, ${fileCols}, memo, comments, updated_at FROM orders ORDER BY date DESC, partner`).all()).results.map(row => ({...row, comments: parseComments(row.comments)}));
         const activity = (await env.DB.prepare('SELECT text, created_at FROM orders_activity ORDER BY id DESC LIMIT 5').all()).results;
         return json({ rows, activity }, cors);
       }
@@ -112,13 +117,20 @@ export default {
         return json({ ok: true, id }, cors);
       }
       const ordersMatch = url.pathname.match(/^\/orders\/rows\/([^/]+)$/);
+      if (ordersMatch && request.method === 'GET') {
+        const row = await env.DB.prepare('SELECT * FROM orders WHERE id=?').bind(decodeURIComponent(ordersMatch[1])).first();
+        if (!row) return json({ ok: false, error: 'not found' }, cors, 404);
+        return json({ row: {...row, file_omitted: 0, comments: parseComments(row.comments)} }, cors);
+      }
       if (ordersMatch && request.method === 'PUT') {
         await initOrders(env);
         const id = decodeURIComponent(ordersMatch[1]);
         const body = await request.json();
         const recordType = body.record_type || 'order';
-        await env.DB.prepare('UPDATE orders SET date=?, partner=?, record_type=?, order_count=?, ship_count=?, sheet_url=?, memo=?, comments=?, updated_at=? WHERE id=?')
-          .bind(body.date, body.partner, recordType, Number(body.order_count || 0), Number(body.ship_count || 0), body.sheet_url || '', body.memo || '', JSON.stringify(body.comments || []), Date.now(), id).run();
+        // 添付を外した版を受け取った画面からの更新では、保存済みの添付を消さない
+        const keepFile = Number(body.file_omitted) === 1 && !body.sheet_url;
+        await env.DB.prepare(`UPDATE orders SET date=?, partner=?, record_type=?, order_count=?, ship_count=?, ${keepFile ? '' : 'sheet_url=?, '}memo=?, comments=?, updated_at=? WHERE id=?`)
+          .bind(...[body.date, body.partner, recordType, Number(body.order_count || 0), Number(body.ship_count || 0), ...(keepFile ? [] : [body.sheet_url || '']), body.memo || '', JSON.stringify(body.comments || []), Date.now(), id]).run();
         await addOrdersActivity(env, `${body.date} ${body.partner} ${typeLabel(recordType)}を更新しました。`);
         return json({ ok: true }, cors);
       }
@@ -147,6 +159,7 @@ export default {
     }
   }
 }
+function parseComments(v) { try { return JSON.parse(v || '[]'); } catch { return []; } }
 function typeLabel(t) { return t === 'ship' ? '出荷' : t === 'summary' ? '集計' : '発注'; }
 function json(data, cors, status = 200) { return new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } }); }
 async function init(env) {
