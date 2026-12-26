@@ -131,13 +131,34 @@ function neighbor(td,dir){
  if(dir==='down'||dir==='up'){const key=cellKey(td),all=[...$('table').querySelectorAll('td.ed')].filter(x=>cellKey(x)===key),i=all.indexOf(td);return all[i+(dir==='down'?1:-1)]||null}
  const row=[...td.parentElement.querySelectorAll('td.ed')],i=row.indexOf(td);return row[i+(dir==='right'?1:-1)]||null;
 }
+function cellLabel(td){
+ const {k,d,p,key,t}=td.dataset,dt=new Date(d+'T00:00:00'),day=`${dt.getMonth()+1}/${dt.getDate()}（${WD[dt.getDay()]}）`;
+ const what=k==='count'?(t==='order'?'発注件数':'出荷件数'):k==='boxes'?'箱数':k==='kqty'?'出荷数':'単価';
+ const who=p||((KOUKYU.find(x=>x[0]===key)||[])[1]||'');
+ return {day,who,what,text:`${day}　${who}　${what}`};
+}
+function headCells(td){
+ // 見出し（2段）のうち、このマスの列にあたるものを探す
+ const table=td.closest('table'),col=[...td.parentElement.children].slice(0,td.cellIndex).reduce((n,c)=>n+(c.colSpan||1),0),out=[],taken=[];
+ [...table.tHead.rows].forEach((tr,ri)=>{let x=0;[...tr.cells].forEach(th=>{while(taken[ri]&&taken[ri][x])x++;const w=th.colSpan||1,h=th.rowSpan||1;for(let r=ri;r<ri+h;r++)for(let c=x;c<x+w;c++){(taken[r]=taken[r]||[])[c]=1}if(col>=x&&col<x+w)out.push(th);x+=w})});
+ return out;
+}
+function markActive(td){
+ clearActive();if(!td)return;
+ td.parentElement.classList.add('rowOn');headCells(td).forEach(th=>th.classList.add('colOn'));
+ const tip=$('editTip')||Object.assign(document.body.appendChild(document.createElement('div')),{id:'editTip',className:'editTip'});
+ const l=cellLabel(td);tip.innerHTML=`<b>${esc(l.day)}</b>${esc(l.who)}<span>${esc(l.what)}</span>`;tip.hidden=false;placeTip();
+}
+function placeTip(){const tip=$('editTip');if(!tip||tip.hidden||!editing)return;const r=editing.td.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;let x=r.left+r.width/2-w/2,y=r.top-h-6;if(y<4)y=r.bottom+6;x=Math.max(4,Math.min(x,innerWidth-w-4));tip.style.left=x+'px';tip.style.top=y+'px'}
+function clearActive(){document.querySelectorAll('.rowOn').forEach(x=>x.classList.remove('rowOn'));document.querySelectorAll('.colOn').forEach(x=>x.classList.remove('colOn'));const tip=$('editTip');if(tip)tip.hidden=true}
+addEventListener('scroll',placeTip,true);addEventListener('resize',placeTip);
 function openEditor(td){
  if(!td)return;if(busy){pendingRef={key:cellKey(td),d:td.dataset.d};return}if(editing){if(editing.td===td)return;const inp=editing.td.querySelector('input');if(inp&&inp.value!==editing.orig){pendingRef={key:cellKey(td),d:td.dataset.d};commit(null);return}closeEditor(false)}
  const k=td.dataset.k,d=td.dataset.d,p=td.dataset.p,key=td.dataset.key,t=td.dataset.t,value=curValue(k,d,p,key,t);
  const label=k==='count'?(t==='order'?'発注件数':'出荷件数'):k==='boxes'?'箱数':k==='kqty'?'出荷数':'単価';
  editing={td,k,d,p,key,t,orig:value,html:td.innerHTML};
  td.classList.add('editing');td.innerHTML=`<input class="cellInput" type="text" inputmode="numeric" autocomplete="off" aria-label="${esc(label)}" value="${esc(value)}">`;
- const inp=td.querySelector('input');inp.focus();inp.select();
+ const inp=td.querySelector('input');inp.setAttribute('aria-label',cellLabel(td).text);markActive(td);inp.focus();inp.select();
  inp.addEventListener('keydown',e=>{
   if(e.isComposing)return;
   if(e.key==='Escape'){e.preventDefault();closeEditor(false);return}
@@ -147,7 +168,7 @@ function openEditor(td){
  });
  inp.addEventListener('blur',()=>{setTimeout(()=>{if(editing&&editing.td===td&&!busy)commit(null)},0)});
 }
-function closeEditor(keepStatus){if(!editing)return;const {td,html}=editing;editing=null;td.classList.remove('editing','saving','bad');td.innerHTML=html;if(!keepStatus)td.removeAttribute('title')}
+function closeEditor(keepStatus){if(!editing)return;clearActive();const {td,html}=editing;editing=null;td.classList.remove('editing','saving','bad');td.innerHTML=html;if(!keepStatus)td.removeAttribute('title')}
 function readValue(raw){const s=String(raw).normalize('NFKC').replace(/[,円¥\s]/g,'');if(s==='')return null;if(!/^\d+$/.test(s))throw Error('数字で入力してください。');return Number(s)}
 async function commit(dir){
  if(!editing||busy)return;const ed=editing,{td,k,d,p,key,t,orig}=ed,inp=td.querySelector('input');
@@ -160,7 +181,7 @@ async function commit(dir){
   else if(k==='boxes')await saveExtra(d,m=>setIn(m,['boxes',p],n));
   else if(k==='kqty')await saveExtra(d,m=>setIn(m,['koukyu',key,'qty'],n));
   else if(k==='kprice')await saveExtra(d,m=>setIn(m,['koukyu',key,'price'],n));
-  editing=null;busy=false;await load();$('status').textContent='保存しました';setTimeout(()=>{if($('status').textContent==='保存しました')$('status').textContent=''},2500);
+  editing=null;clearActive();busy=false;await load();$('status').textContent='保存しました';setTimeout(()=>{if($('status').textContent==='保存しました')$('status').textContent=''},2500);
   const go=nextRef||pendingRef;pendingRef=null;if(go)openEditor(findCell(go));
  }catch(e){busy=false;pendingRef=null;td.classList.remove('saving');td.classList.add('bad');inp.disabled=false;inp.focus();$('status').textContent=e.message||'保存できませんでした。もう一度Enterを押してください。'}
 }
