@@ -161,7 +161,7 @@ function openEditor(td){
  const k=td.dataset.k,d=td.dataset.d,p=td.dataset.p,key=td.dataset.key,t=td.dataset.t,value=curValue(k,d,p,key,t);
  const label=k==='count'?(t==='order'?'発注件数':'出荷件数'):k==='boxes'?'箱数':k==='kqty'?'出荷数':'単価';
  editing={td,k,d,p,key,t,orig:value,html:td.innerHTML};
- td.classList.add('editing');td.innerHTML=`<input class="cellInput" type="text" inputmode="numeric" autocomplete="off" aria-label="${esc(label)}" value="${esc(value)}">`;
+ td.classList.add('editing');td.innerHTML=`<input class="cellInput" type="text" size="1" inputmode="numeric" autocomplete="off" aria-label="${esc(label)}" value="${esc(value)}">`;
  const inp=td.querySelector('input');inp.setAttribute('aria-label',cellLabel(td).text);markActive(td);inp.focus();inp.select();
  inp.addEventListener('keydown',e=>{
   if(e.isComposing)return;
