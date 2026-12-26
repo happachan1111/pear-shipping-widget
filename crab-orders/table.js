@@ -263,7 +263,8 @@ async function exportExcel(){
   // 数量表（まとめ）：各シートの合計・平均を引用
   const sws=wb.addWorksheet('数量表（まとめ）',{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});
   // 先頭に移動
-  sws.orderNo=0;wb.worksheets.forEach((w,i)=>{if(w!==sws)w.orderNo=i+1});
+  // シートの並び：まとめ → 訳セコ（月順）→ 高級セコ（月順）
+  {const rank=w=>w===sws?0:w.name.startsWith('訳セコ')?1:2;const sorted=[...wb.worksheets].sort((a,b)=>rank(a)-rank(b)||a.id-b.id);sorted.forEach((w,i)=>{w.orderNo=i})}
   title(sws,`${year}年　カニ 数量表（月ごとの合計件数・平均価格）`,8);sws.getCell(2,1).value='出力日時：'+new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date())+'　／　各月のシートの数字を引用しています。月のシートを直すと、ここも変わります。';sws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
   let r=4;const ref=(sheet,addr,result)=>({formula:`IF('${sheet}'!${addr}="","",'${sheet}'!${addr})`,result:result??''});
   // 訳セコ
