@@ -13,6 +13,9 @@ const WD='日月火水木金土',CARRY_DAYS=60;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yen=n=>n==null?'—':'¥'+Math.round(n).toLocaleString('ja-JP');
 const num=n=>n==null?'':Number(n).toLocaleString('ja-JP');
+const nz=n=>n?num(n):''; // 0だけのときは表示しない
+const line=(label,n,unit,extra='')=>n?`<span>${label} <b>${num(n)}</b>${unit}${extra}</span>`:'';
+const card=(title,body,cls='')=>`<div class="ctCard${cls}"><strong>${title}</strong>${body||'<span class="none">まだありません</span>'}</div>`;
 const pad=n=>String(n).padStart(2,'0');
 const todayStr=(()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());return p})();
 const [TY,TM]=todayStr.split('-').map(Number);
@@ -20,7 +23,7 @@ let rows=[],year=TY,month=TM,tab='wake',busy=false;
 let counts=new Map(),auction=new Map(),extra=new Map(),extraRows=new Map();
 
 // ── 読み込み
-async function api(path,opt={}){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),30000);try{const r=await fetch(API+path,{cache:'no-store',credentials:'omit',...opt,headers:opt.body?{'Content-Type':'application/json'}:{},signal:ac.signal});if(!r.ok)throw Error('通信エラー '+r.status);return r.status===204?{}:await r.json()}finally{clearTimeout(t)}}
+async function api(path,opt={}){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),30000);try{const r=await fetch(API+path,{cache:'no-store',credentials:'omit',...opt,headers:opt.body?{'Content-Type':'application/json'}:{},signal:ac.signal});if(!r.ok)throw Error('通信エラー '+r.status);return r.status===204?{}:await r.json()}catch(e){if(e instanceof TypeError||e.name==='AbortError')throw Error('共有データのサーバーにつながりませんでした。少し待ってから、もう一度お試しください。');throw e}finally{clearTimeout(t)}}
 const company=r=>String(r.partner||'').replace(/^🦀\s*/,'');
 const isCount=r=>String(r.partner||'').startsWith('🦀 ')&&['order','ship'].includes(r.record_type||'order');
 const isKoukyu=r=>/高級/.test(String(r.memo||''));
@@ -79,15 +82,16 @@ function renderWake(dates){
  for(const s of dates){let tr='';let to=0,tb=0,ts=0;
   for(const [p] of ps){const o=count(s,p,'order'),b=boxes(s,p),sh=count(s,p,'ship'),pr=withCarry('auction',p,s);
    (col[p]=col[p]||{o:0,b:0,s:0,pr:[]});col[p].o+=o;col[p].b+=b||0;col[p].s+=sh;col[p].pr.push(pr.v);to+=o;tb+=b||0;ts+=sh;
-   tr+=cell(hasCount(s,p,'order')?num(o):'',{edit:true,data:edAttr({k:'count',t:'order',p,d:s})})+cell(b==null?'':num(b),{edit:true,data:edAttr({k:'boxes',p,d:s})})+cell(hasCount(s,p,'ship')?num(sh):'',{edit:true,data:edAttr({k:'count',t:'ship',p,d:s})})+priceCell(pr,{cls:'pc',title:'価格は「せり情報」から自動で入ります'})}
+   tr+=cell(nz(o),{edit:true,data:edAttr({k:'count',t:'order',p,d:s})})+cell(nz(b),{edit:true,data:edAttr({k:'boxes',p,d:s})})+cell(nz(sh),{edit:true,data:edAttr({k:'count',t:'ship',p,d:s})})+priceCell(pr,{cls:'pc',title:'価格は「せり情報」から自動で入ります'})}
   tr+=cell(to?num(to):'',{cls:'sum'})+cell(tb?num(tb):'',{cls:'sum'})+cell(ts?num(ts):'',{cls:'sum'});
   h+=`<tr class="${rowCls(s)}">${dateCell(s)}${tr}</tr>`}
  const all={o:0,b:0,s:0};ps.forEach(([p])=>{const c=col[p]||{o:0,b:0,s:0};all.o+=c.o;all.b+=c.b;all.s+=c.s});
  const st=p=>stats((col[p]||{pr:[]}).pr);
- h+='</tbody><tfoot><tr class="total"><th scope="row" class="dcol">合計</th>'+ps.map(([p])=>{const c=col[p]||{o:0,b:0,s:0};return `<td>${num(c.o)}</td><td>${num(c.b)}</td><td>${num(c.s)}</td><td class="pc"></td>`}).join('')+`<td class="sum">${num(all.o)}</td><td class="sum">${num(all.b)}</td><td class="sum">${num(all.s)}</td></tr>`;
- for(const [lab,key] of [['平均価格','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+ps.map(([p])=>`<td colspan="3"></td><td class="pc">${yen(st(p)[key])}</td>`).join('')+'<td colspan="3"></td></tr>';
+ h+='</tbody><tfoot><tr class="total"><th scope="row" class="dcol">合計</th>'+ps.map(([p])=>{const c=col[p]||{o:0,b:0,s:0};return `<td>${nz(c.o)}</td><td>${nz(c.b)}</td><td>${nz(c.s)}</td><td class="pc"></td>`}).join('')+`<td class="sum">${nz(all.o)}</td><td class="sum">${nz(all.b)}</td><td class="sum">${nz(all.s)}</td></tr>`;
+ for(const [lab,key] of [['平均価格','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+ps.map(([p])=>`<td colspan="3"></td><td class="pc">${st(p)[key]==null?'':yen(st(p)[key])}</td>`).join('')+'<td colspan="3"></td></tr>';
  h+='</tfoot>';
- $('summary').innerHTML=ps.map(([p,s])=>{const c=col[p]||{o:0,b:0,s:0};return `<div class="ctCard"><strong>${s}</strong><span>発注 <b>${num(c.o)}</b>件（${num(c.b)}箱）</span><span>出荷 <b>${num(c.s)}</b>件</span><span>平均価格 <b>${yen(st(p).avg)}</b></span></div>`}).join('')+`<div class="ctCard all"><strong>4社合計</strong><span>発注 <b>${num(all.o)}</b>件（${num(all.b)}箱）</span><span>出荷 <b>${num(all.s)}</b>件</span></div>`;
+ const box=n=>n?`（${num(n)}箱）`:'';
+ $('summary').innerHTML=ps.map(([p,s])=>{const c=col[p]||{o:0,b:0,s:0},a=st(p).avg;return card(s,line('発注',c.o,'件',box(c.b))+(!c.o&&c.b?`<span>箱数 <b>${num(c.b)}</b>箱</span>`:'')+line('出荷',c.s,'件')+(a?`<span>平均価格 <b>${yen(a)}</b></span>`:''))}).join('')+card('4社合計',line('発注',all.o,'件',box(all.b))+(!all.o&&all.b?`<span>箱数 <b>${num(all.b)}</b>箱</span>`:'')+line('出荷',all.s,'件'),' all');
  $('hint').textContent='価格は「せり情報」に入れた価格です（「6～7000」のような幅は真ん中で計算）。入っていない日は、前の日の価格を薄い字で引き継いでいます。';
  return h;
 }
@@ -96,15 +100,15 @@ function renderKoukyu(dates){
  const col={};let ord=0,tot=0;
  for(const s of dates){let tr='',t=0;
   for(const [k] of KOUKYU){const q=kqty(s,k),pr=withCarry('kprice',k,s);(col[k]=col[k]||{q:0,pr:[]});col[k].q+=q||0;col[k].pr.push(pr.v);t+=q||0;
-   tr+=cell(q==null?'':num(q),{edit:true,data:edAttr({k:'kqty',key:k,d:s})})+priceCell(pr,{cls:'pc',edit:true,data:edAttr({k:'kprice',key:k,d:s})})}
+   tr+=cell(nz(q),{edit:true,data:edAttr({k:'kqty',key:k,d:s})})+priceCell(pr,{cls:'pc',edit:true,data:edAttr({k:'kprice',key:k,d:s})})}
   const ko=counts.get(s)?.['浜勝商店']?.koukyuOrder||0;ord+=ko;tot+=t;
   tr+=cell(t?num(t):'',{cls:'sum'})+cell(ko?num(ko):'',{cls:'sum'});
   h+=`<tr class="${rowCls(s)}">${dateCell(s)}${tr}</tr>`}
- h+='</tbody><tfoot><tr class="total"><th scope="row" class="dcol">合計</th>'+KOUKYU.map(([k])=>`<td>${num((col[k]||{q:0}).q)}</td><td class="pc"></td>`).join('')+`<td class="sum">${num(tot)}</td><td class="sum">${num(ord)}</td></tr>`;
- for(const [lab,key] of [['平均単価','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+KOUKYU.map(([k])=>`<td></td><td class="pc">${yen(stats((col[k]||{pr:[]}).pr)[key])}</td>`).join('')+'<td colspan="2"></td></tr>';
+ h+='</tbody><tfoot><tr class="total"><th scope="row" class="dcol">合計</th>'+KOUKYU.map(([k])=>`<td>${nz((col[k]||{q:0}).q)}</td><td class="pc"></td>`).join('')+`<td class="sum">${nz(tot)}</td><td class="sum">${nz(ord)}</td></tr>`;
+ for(const [lab,key] of [['平均単価','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+KOUKYU.map(([k])=>`<td></td><td class="pc">${(v=>v==null?'':yen(v))(stats((col[k]||{pr:[]}).pr)[key])}</td>`).join('')+'<td colspan="2"></td></tr>';
  h+='</tfoot>';
- $('summary').innerHTML=KOUKYU.map(([k,l])=>`<div class="ctCard"><strong>${l}</strong><span>出荷 <b>${num((col[k]||{q:0}).q)}</b>セット</span><span>平均単価 <b>${yen(stats((col[k]||{pr:[]}).pr).avg)}</b></span></div>`).join('')+`<div class="ctCard all"><strong>高級セコ合計</strong><span>出荷 <b>${num(tot)}</b>セット</span><span>発注の記録 <b>${num(ord)}</b>件</span></div>`;
- $('hint').textContent='出荷数と単価はマスを押して入力します。単価が入っていない日は、前の日の単価を薄い字で引き継いでいます。「発注件数（記録）」は、発注の記録でメモに「高級セコ」とあるものです。';
+ $('summary').innerHTML=KOUKYU.map(([k,l])=>{const a=stats((col[k]||{pr:[]}).pr).avg;return card(l,line('出荷',(col[k]||{q:0}).q,'セット')+(a?`<span>平均単価 <b>${yen(a)}</b></span>`:''))}).join('')+card('高級セコ合計',line('出荷',tot,'セット')+line('発注の記録',ord,'件'),' all');
+ $('hint').textContent='出荷数と単価はマスを押すと、その場で入力できます（Enterで保存して下へ、Tabで右へ、Escでやめる）。単価が入っていない日は、前の日の単価を薄い字で引き継いでいます。「発注件数（記録）」は、発注の記録でメモに「高級セコ」とあるものです。';
  return h;
 }
 function render(){
@@ -116,18 +120,75 @@ function render(){
 }
 
 // ── 入力
-let editing=null;
-function openEditor(td){
- if(busy)return;const k=td.dataset.k,d=td.dataset.d,p=td.dataset.p,key=td.dataset.key,t=td.dataset.t;const [,m,day]=d.split('-').map(Number),wdx=WD[wd(d)];
- let title='',label='',value='',note='';
- if(k==='count'){const s=VENDORS.find(v=>v[0]===p)[1];title=`${m}/${day}（${wdx}） ${s}`;label=(t==='order'?'発注':'出荷')+'件数';value=hasCount(d,p,t)?String(count(d,p,t)):'';note='今までのカレンダーと同じ記録です。ほかの画面の件数も変わります。'}
- else if(k==='boxes'){const s=VENDORS.find(v=>v[0]===p)[1];title=`${m}/${day}（${wdx}） ${s}`;label='箱数';const b=boxes(d,p);value=b==null?'':String(b)}
- else if(k==='kqty'){title=`${m}/${day}（${wdx}） 高級セコ ${KOUKYU.find(x=>x[0]===key)[1]}`;label='出荷数（セット）';const q=kqty(d,key);value=q==null?'':String(q)}
- else if(k==='kprice'){title=`${m}/${day}（${wdx}） 高級セコ ${KOUKYU.find(x=>x[0]===key)[1]}`;label='単価（円）';const v=getRaw('kprice',key,d);value=v==null?'':String(v);if(v==null){const c=withCarry('kprice',key,d);if(c.v!=null)note='空のままなら、前の日の単価（'+yen(c.v)+'）を引き継ぎます。'}}
- editing={k,d,p,key,t};$('edTitle').textContent=title;$('edLabel').textContent=label;$('edValue').value=value;$('edNote').textContent=note;$('edNote').hidden=!note;$('edStatus').textContent='';
- $('edClear').hidden=k==='count'&&!value;$('editor').showModal();$('edValue').select();
+let editing=null,pendingRef=null;
+// ── マスの中でそのまま入力（Enterで保存して下のマスへ、Tabで右のマスへ、Escでやめる）
+function curValue(k,d,p,key,t){
+ if(k==='count')return hasCount(d,p,t)?String(count(d,p,t)):'';
+ if(k==='boxes'){const b=boxes(d,p);return b==null?'':String(b)}
+ if(k==='kqty'){const q=kqty(d,key);return q==null?'':String(q)}
+ if(k==='kprice'){const v=getRaw('kprice',key,d);return v==null?'':String(v)}
+ return '';
 }
-function readValue(){const s=$('edValue').value.normalize('NFKC').replace(/[,円¥\s]/g,'');if(s==='')return null;if(!/^\d+$/.test(s))throw Error('数字で入力してください。');return Number(s)}
+function cellKey(td){return [td.dataset.k,td.dataset.p||'',td.dataset.key||'',td.dataset.t||''].join('|')}
+function findCell(ref){return [...$('table').querySelectorAll('td.ed')].find(td=>cellKey(td)===ref.key&&td.dataset.d===ref.d)}
+function neighbor(td,dir){
+ if(dir==='down'||dir==='up'){const key=cellKey(td),all=[...$('table').querySelectorAll('td.ed')].filter(x=>cellKey(x)===key),i=all.indexOf(td);return all[i+(dir==='down'?1:-1)]||null}
+ const row=[...td.parentElement.querySelectorAll('td.ed')],i=row.indexOf(td);return row[i+(dir==='right'?1:-1)]||null;
+}
+function cellLabel(td){
+ const {k,d,p,key,t}=td.dataset,dt=new Date(d+'T00:00:00'),day=`${dt.getMonth()+1}/${dt.getDate()}（${WD[dt.getDay()]}）`;
+ const what=k==='count'?(t==='order'?'発注件数':'出荷件数'):k==='boxes'?'箱数':k==='kqty'?'出荷数':'単価';
+ const who=p||((KOUKYU.find(x=>x[0]===key)||[])[1]||'');
+ return {day,who,what,text:`${day}　${who}　${what}`};
+}
+function headCells(td){
+ // 見出し（2段）のうち、このマスの列にあたるものを探す
+ const table=td.closest('table'),col=[...td.parentElement.children].slice(0,td.cellIndex).reduce((n,c)=>n+(c.colSpan||1),0),out=[],taken=[];
+ [...table.tHead.rows].forEach((tr,ri)=>{let x=0;[...tr.cells].forEach(th=>{while(taken[ri]&&taken[ri][x])x++;const w=th.colSpan||1,h=th.rowSpan||1;for(let r=ri;r<ri+h;r++)for(let c=x;c<x+w;c++){(taken[r]=taken[r]||[])[c]=1}if(col>=x&&col<x+w)out.push(th);x+=w})});
+ return out;
+}
+function markActive(td){
+ clearActive();if(!td)return;
+ td.parentElement.classList.add('rowOn');headCells(td).forEach(th=>th.classList.add('colOn'));
+ const tip=$('editTip')||Object.assign(document.body.appendChild(document.createElement('div')),{id:'editTip',className:'editTip'});
+ const l=cellLabel(td);tip.innerHTML=`<b>${esc(l.day)}</b>${esc(l.who)}<span>${esc(l.what)}</span>`;tip.hidden=false;placeTip();
+}
+function placeTip(){const tip=$('editTip');if(!tip||tip.hidden||!editing)return;const r=editing.td.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;let x=r.left+r.width/2-w/2,y=r.top-h-6;if(y<4)y=r.bottom+6;x=Math.max(4,Math.min(x,innerWidth-w-4));tip.style.left=x+'px';tip.style.top=y+'px'}
+function clearActive(){document.querySelectorAll('.rowOn').forEach(x=>x.classList.remove('rowOn'));document.querySelectorAll('.colOn').forEach(x=>x.classList.remove('colOn'));const tip=$('editTip');if(tip)tip.hidden=true}
+addEventListener('scroll',placeTip,true);addEventListener('resize',placeTip);
+function openEditor(td){
+ if(!td)return;if(busy){pendingRef={key:cellKey(td),d:td.dataset.d};return}if(editing){if(editing.td===td)return;const inp=editing.td.querySelector('input');if(inp&&inp.value!==editing.orig){pendingRef={key:cellKey(td),d:td.dataset.d};commit(null);return}closeEditor(false)}
+ const k=td.dataset.k,d=td.dataset.d,p=td.dataset.p,key=td.dataset.key,t=td.dataset.t,value=curValue(k,d,p,key,t);
+ const label=k==='count'?(t==='order'?'発注件数':'出荷件数'):k==='boxes'?'箱数':k==='kqty'?'出荷数':'単価';
+ editing={td,k,d,p,key,t,orig:value,html:td.innerHTML};
+ td.classList.add('editing');td.innerHTML=`<input class="cellInput" type="text" inputmode="numeric" autocomplete="off" aria-label="${esc(label)}" value="${esc(value)}">`;
+ const inp=td.querySelector('input');inp.setAttribute('aria-label',cellLabel(td).text);markActive(td);inp.focus();inp.select();
+ inp.addEventListener('keydown',e=>{
+  if(e.isComposing)return;
+  if(e.key==='Escape'){e.preventDefault();closeEditor(false);return}
+  if(e.key==='Enter'){e.preventDefault();commit(e.shiftKey?'up':'down')}
+  else if(e.key==='Tab'){e.preventDefault();commit(e.shiftKey?'left':'right')}
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();commit(e.key==='ArrowDown'?'down':'up')}
+ });
+ inp.addEventListener('blur',()=>{setTimeout(()=>{if(editing&&editing.td===td&&!busy)commit(null)},0)});
+}
+function closeEditor(keepStatus){if(!editing)return;clearActive();const {td,html}=editing;editing=null;td.classList.remove('editing','saving','bad');td.innerHTML=html;if(!keepStatus)td.removeAttribute('title')}
+function readValue(raw){const s=String(raw).normalize('NFKC').replace(/[,円¥\s]/g,'');if(s==='')return null;if(!/^\d+$/.test(s))throw Error('数字で入力してください。');return Number(s)}
+async function commit(dir){
+ if(!editing||busy)return;const ed=editing,{td,k,d,p,key,t,orig}=ed,inp=td.querySelector('input');
+ const next=dir?neighbor(td,dir):null,nextRef=next?{key:cellKey(next),d:next.dataset.d}:null;
+ let n;try{n=readValue(inp.value)}catch(e){td.classList.add('bad');$('status').textContent=e.message;inp.focus();return}
+ if((n==null?'':String(n))===orig){closeEditor(false);if(next)openEditor(next);return}
+ busy=true;td.classList.add('saving');inp.disabled=true;$('status').textContent='保存中…';
+ try{
+  if(k==='count')await saveCount(d,p,t,n);
+  else if(k==='boxes')await saveExtra(d,m=>setIn(m,['boxes',p],n));
+  else if(k==='kqty')await saveExtra(d,m=>setIn(m,['koukyu',key,'qty'],n));
+  else if(k==='kprice')await saveExtra(d,m=>setIn(m,['koukyu',key,'price'],n));
+  editing=null;clearActive();busy=false;await load();$('status').textContent='保存しました';setTimeout(()=>{if($('status').textContent==='保存しました')$('status').textContent=''},2500);
+  const go=nextRef||pendingRef;pendingRef=null;if(go)openEditor(findCell(go));
+ }catch(e){busy=false;pendingRef=null;td.classList.remove('saving');td.classList.add('bad');inp.disabled=false;inp.focus();$('status').textContent=e.message||'保存できませんでした。もう一度Enterを押してください。'}
+}
 async function saveCount(d,p,t,n){
  const latest=await api('/orders/data'),list=(latest.rows||[]).filter(r=>isCount(r)&&r.date===d&&company(r)===p&&(r.record_type||'order')===t&&!(t==='order'&&p==='浜勝商店'&&isKoukyu(r)));
  const field=t==='order'?'order_count':'ship_count';
@@ -141,17 +202,6 @@ async function saveExtra(d,mutate){
  await api('/orders/rows'+(row?'/'+encodeURIComponent(id):''),{method:row?'PUT':'POST',body:JSON.stringify(body)});
 }
 const setIn=(m,path,v)=>{let o=m;for(let i=0;i<path.length-1;i++){o[path[i]]=o[path[i]]&&typeof o[path[i]]==='object'?o[path[i]]:{};o=o[path[i]]}const last=path[path.length-1];if(v==null)delete o[last];else o[last]=v};
-async function save(clear){
- if(!editing||busy)return;let n;try{n=clear?null:readValue()}catch(e){$('edStatus').textContent=e.message;return}
- busy=true;$('edSave').disabled=true;$('edStatus').textContent='保存中…';const {k,d,p,key,t}=editing;
- try{
-  if(k==='count')await saveCount(d,p,t,n);
-  else if(k==='boxes')await saveExtra(d,m=>setIn(m,['boxes',p],n));
-  else if(k==='kqty')await saveExtra(d,m=>setIn(m,['koukyu',key,'qty'],n));
-  else if(k==='kprice')await saveExtra(d,m=>setIn(m,['koukyu',key,'price'],n));
-  $('editor').close();busy=false;await load();$('status').textContent='保存しました';setTimeout(()=>{if($('status').textContent==='保存しました')$('status').textContent=''},2500);
- }catch(e){$('edStatus').textContent=e.message||'保存できませんでした。もう一度押してください。'}finally{busy=false;$('edSave').disabled=false}
-}
 
 // ── Excel
 let libLoading=null;
@@ -163,7 +213,7 @@ async function exportExcel(){
   const E=await loadLib(),wb=new E.Workbook();wb.creator='ティアラムポータル';wb.created=new Date();
   const thin={style:'thin',color:{argb:'FFB7C4CF'}},box={top:thin,left:thin,bottom:thin,right:thin};
   const HEAD={type:'pattern',pattern:'solid',fgColor:{argb:'FF8E3B2F'}},SUB={type:'pattern',pattern:'solid',fgColor:{argb:'FFF6E4DF'}},TOT={type:'pattern',pattern:'solid',fgColor:{argb:'FFFDF3E7'}},SAT={type:'pattern',pattern:'solid',fgColor:{argb:'FFEEF4FB'}},SUN={type:'pattern',pattern:'solid',fgColor:{argb:'FFFCF0F0'}};
-  const N='#,##0',Y='"¥"#,##0';
+  const N='#,##0;-#,##0;',Y='"¥"#,##0;-"¥"#,##0;';
   // 書き出す月：選んでいる年で、データのある月（なければ選んでいる月）
   const months=[];for(let m=1;m<=12;m++){const ds=monthDates(year,m);if(ds.some(s=>counts.has(s)||extra.has(s)||VENDORS.some(([p])=>auction.has(s+'|'+p))))months.push(m)}if(!months.length)months.push(month);
   const fmtCell=(c,{bold,fill,fmt,align,color}={})=>{c.border=box;if(bold)c.font={bold:true,...(color?{color:{argb:color}}:{})};else if(color)c.font={color:{argb:color}};if(fill)c.fill=fill;if(fmt)c.numFmt=fmt;c.alignment={horizontal:align||'center',vertical:'middle',wrapText:true}};
@@ -180,7 +230,7 @@ async function exportExcel(){
     VENDORS.forEach(([p,s],i)=>{const c=3+i*4;head(ws,3,c,s,4);['発注件数','箱数','出荷件数','価格'].forEach((h,j)=>head(ws,4,c+j,h,1,SUB))});
     const ac=3+VENDORS.length*4;head(ws,3,ac,'4社合計',3);['発注件数','箱数','出荷件数'].forEach((h,j)=>head(ws,4,ac+j,h,1,SUB));
     dayRows(ws,r0,dates,cols);
-    dates.forEach((s,i)=>{const r=r0+i;VENDORS.forEach(([p],vi)=>{const c=3+vi*4;const o=hasCount(s,p,'order')?count(s,p,'order'):null,b=boxes(s,p),sh=hasCount(s,p,'ship')?count(s,p,'ship'):null,pr=withCarry('auction',p,s);
+    dates.forEach((s,i)=>{const r=r0+i;VENDORS.forEach(([p],vi)=>{const c=3+vi*4;const o=count(s,p,'order')||null,b=boxes(s,p)||null,sh=count(s,p,'ship')||null,pr=withCarry('auction',p,s);
       [[o,N],[b,N],[sh,N],[pr.v,Y]].forEach(([v,f],j)=>{const cell=ws.getCell(r,c+j);cell.value=v;fmtCell(cell,{fmt:f,align:'right',color:j===3&&!pr.own&&v!=null?'FF9AA3AB':undefined});const w=wd(s);if(w===0)cell.fill=SUN;else if(w===6)cell.fill=SAT})});
      [0,1,2].forEach(j=>{const cell=ws.getCell(r,ac+j);const refs=VENDORS.map((_,vi)=>colL(3+vi*4+j)+r);cell.value={formula:'SUM('+refs.join(',')+')',result:VENDORS.reduce((a,[p])=>a+(j===0?count(s,p,'order'):j===1?(boxes(s,p)||0):count(s,p,'ship')),0)};fmtCell(cell,{fmt:N,align:'right',fill:TOT})})});
     const labels=[['合計',rEnd+1],['平均価格',rEnd+2],['最小',rEnd+3],['最大',rEnd+4]];labels.forEach(([l,r])=>{ws.mergeCells(r,1,r,2);const c=ws.getCell(r,1);c.value=l;fmtCell(c,{bold:true,fill:TOT});fmtCell(ws.getCell(r,2),{fill:TOT})});
@@ -199,7 +249,7 @@ async function exportExcel(){
     title(ws,`${year}年${m}月　浜勝 高級セコ 出荷セット数と単価`,cols);ws.getCell(2,1).value='単価が入っていない日は前の日の単価を引き継ぎ（灰色の字）。';ws.getCell(2,1).font={size:9,color:{argb:'FF6B7480'}};
     head(ws,3,1,'日付',2);head(ws,4,1,'',2,SUB);KOUKYU.forEach(([k,l],i)=>{const c=3+i*2;head(ws,3,c,'高級セコ'+l,2);head(ws,4,c,'出荷数',1,SUB);head(ws,4,c+1,'単価',1,SUB)});const tc=3+KOUKYU.length*2;head(ws,3,tc,'出荷合計',1);head(ws,4,tc,'',1,SUB);
     dayRows(ws,r0,dates,cols);
-    dates.forEach((s,i)=>{const r=r0+i;let t=0;KOUKYU.forEach(([k],ki)=>{const c=3+ki*2,q=kqty(s,k),pr=withCarry('kprice',k,s);t+=q||0;const a=ws.getCell(r,c);a.value=q;fmtCell(a,{fmt:N,align:'right'});const b=ws.getCell(r,c+1);b.value=pr.v;fmtCell(b,{fmt:Y,align:'right',color:!pr.own&&pr.v!=null?'FF9AA3AB':undefined});const w=wd(s);for(const x of [a,b]){if(w===0)x.fill=SUN;else if(w===6)x.fill=SAT}});const cell=ws.getCell(r,tc);cell.value={formula:'SUM('+KOUKYU.map((_,ki)=>colL(3+ki*2)+r).join(',')+')',result:t};fmtCell(cell,{fmt:N,align:'right',fill:TOT})});
+    dates.forEach((s,i)=>{const r=r0+i;let t=0;KOUKYU.forEach(([k],ki)=>{const c=3+ki*2,q=kqty(s,k),pr=withCarry('kprice',k,s);t+=q||0;const a=ws.getCell(r,c);a.value=q||null;fmtCell(a,{fmt:N,align:'right'});const b=ws.getCell(r,c+1);b.value=pr.v;fmtCell(b,{fmt:Y,align:'right',color:!pr.own&&pr.v!=null?'FF9AA3AB':undefined});const w=wd(s);for(const x of [a,b]){if(w===0)x.fill=SUN;else if(w===6)x.fill=SAT}});const cell=ws.getCell(r,tc);cell.value={formula:'SUM('+KOUKYU.map((_,ki)=>colL(3+ki*2)+r).join(',')+')',result:t};fmtCell(cell,{fmt:N,align:'right',fill:TOT})});
     [['合計',rEnd+1],['平均単価',rEnd+2],['最小',rEnd+3],['最大',rEnd+4]].forEach(([l,r])=>{ws.mergeCells(r,1,r,2);const c=ws.getCell(r,1);c.value=l;fmtCell(c,{bold:true,fill:TOT});fmtCell(ws.getCell(r,2),{fill:TOT})});
     summary.koukyu[m]={};
     KOUKYU.forEach(([k],ki)=>{const c=3+ki*2,Lq=colL(c),Lp=colL(c+1),qs=dates.reduce((a,s)=>a+(kqty(s,k)||0),0),st=stats(dates.map(s=>withCarry('kprice',k,s).v));
@@ -245,8 +295,8 @@ $('year').onchange=()=>{year=Number($('year').value);render()};$('month').onchan
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('thisMonth').onclick=()=>{year=TY;month=TM;render()};
 $('reload').onclick=load;$('excel').onclick=exportExcel;
 document.querySelector('.ctTabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;render()}};
-$('table').addEventListener('click',e=>{const td=e.target.closest('td.ed');if(td)openEditor(td)});
-$('edForm').addEventListener('submit',e=>{e.preventDefault();save(false)});$('edCancel').onclick=()=>$('editor').close();$('edClear').onclick=()=>save(true);
+$('table').addEventListener('click',e=>{const td=e.target.closest('td.ed');if(td&&!td.classList.contains('editing'))openEditor(td)});
+
 try{parent.postMessage({type:'portal-tool-ready'},location.origin)}catch{}
 load();
 })();

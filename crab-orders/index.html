@@ -6,14 +6,14 @@
 <title>カニ 発注・出荷件数</title>
 <link rel="stylesheet" href="../shared/ui.css?v=25">
 <script src="../shared/ui.js?v=40" data-mode="auto"></script>
-<link rel="stylesheet" href="table.css?v=3">
+<link rel="stylesheet" href="table.css?v=6">
 </head>
 <body>
 <main class="ct">
  <header class="ctHead">
   <div class="ctTitle">
    <h1>🦀 カニ 発注・出荷件数</h1>
-   <p>日ごとの発注・出荷件数と価格を、取引先ごとの表で確認・入力できます。マスを押すと入力できます。</p>
+   <p>日ごとの発注・出荷件数と価格を、取引先ごとの表で確認・入力できます。マスを押すと、その場で入力できます（Enterで保存）。</p>
   </div>
   <div class="ctControls">
    <div class="ctMonth">
@@ -38,15 +38,7 @@
  <section id="summary" class="ctSummary" aria-label="この月のまとめ"></section>
  <div class="ctScroll"><table id="table" class="ctTable"></table></div>
 </main>
-<dialog id="editor" class="ctEditor" aria-labelledby="edTitle">
- <form id="edForm" method="dialog">
-  <h2 id="edTitle"></h2>
-  <p id="edNote" class="ctEdNote"></p>
-  <label class="ctEdField"><span id="edLabel"></span><input id="edValue" inputmode="numeric" autocomplete="off"></label>
-  <p id="edStatus" class="ctEdStatus" role="status"></p>
-  <div class="ctEdButtons"><button type="button" id="edClear">空にする</button><span></span><button type="button" id="edCancel">やめる</button><button type="submit" id="edSave" class="primary">保存</button></div>
- </form>
-</dialog>
-<script src="table.js?v=4"></script>
+
+<script src="table.js?v=7"></script>
 </body>
 </html>
