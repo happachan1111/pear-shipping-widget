@@ -76,3 +76,4 @@ body{margin:0;background:#fffaf7;color:#2c2c2b;font:14px/1.5 -apple-system,Blink
 .editTip{position:fixed;z-index:50;display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:8px;background:#126fbd;color:#fff;font-size:13px;line-height:1.3;white-space:nowrap;pointer-events:none;box-shadow:0 4px 14px #0003}
 .editTip b{font-weight:700}
 .editTip span{padding:1px 6px;border-radius:5px;background:#fff;color:#126fbd;font-weight:700}
+.ctCard .none{color:#9aa3ab;font-size:13px}
