@@ -13,7 +13,15 @@ function splitSections(text){const out={},lines=String(text||'').replace(/\r/g,'
 function joinSections(map){const parts=SECTIONS.filter(k=>String(map[k]||'').trim()).map(k=>'■'+k+'\n'+String(map[k]).trim());const free=String(map[FREE]||'').trim();if(free)parts.push(parts.length?'■その他\n'+free:free);return parts.join('\n\n')}
 function drawSections(text){const v=splitSections(text);$('sections').innerHTML=[...SECTIONS,FREE].map((k,i)=>'<label class="sectionField"><span class="sectionHead">'+(k===FREE?'':'■')+esc(k)+'</span><textarea data-section="'+esc(k)+'" rows="'+(k===FREE?3:2)+'" maxlength="4000">'+esc(v[k])+'</textarea></label>').join('');syncDetails()}
 function syncDetails(){const map={};document.querySelectorAll('#sections textarea[data-section]').forEach(t=>map[t.dataset.section]=t.value);$('details').value=joinSections(map)}
-function detailHtml(text){return esc(text).split('\n').map(l=>/^\s*■/.test(l)?'<span class="secHead">'+l+'</span>':l).join('\n')}
+function detailHtml(text){
+ // 「|」で始まる行が続くところは表にする（1行目は見出し。マスの中の <br> は改行）
+ const out=[];let tbl=null;
+ const cells=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(c=>esc(c.trim()).replace(/&lt;br\s*\/?&gt;/gi,'<br>'));
+ const flush=()=>{if(!tbl)return;const [h,...rows]=tbl;out.push({t:'<div class="detailTableWrap"><table class="detailTable"><thead><tr>'+h.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>',block:true});tbl=null};
+ for(const l of String(text??'').split('\n')){if(/^\s*\|/.test(l)){(tbl=tbl||[]).push(cells(l));continue}flush();const e=esc(l);out.push({t:/^\s*■/.test(l)?'<span class="secHead">'+e+'</span>':e})}
+ flush();
+ return out.map((o,i)=>o.t+(i<out.length-1&&!o.block?'\n':'')).join('');
+}
 const partnerName=(p,ev)=>{p=String(partnerAliases[p]||p||'');return p==='共通'&&/カニ|セコ/.test(String(ev||''))?'セコ共通':p};
 const eventPartners={'母の日':['福田屋','坂根屋','日比谷花壇'],'父の日':['別所蒲鉾','山芳海産','ダイマツ','前田水産','シーライフ','RSL'],'敬老の日':['福田屋','坂根屋','RSL'],'バレンタイン':['福田屋','坂根屋'],'ホワイトデー':['福田屋','坂根屋'],'梨・柿':['広岡農場','JA琴浦','JAいなば','JA米子・あいみ','千疋屋'],'カニ':['セコ共通','中村商店','浜勝商店','梅吉水産','山根商店']};
 // イベントごとの取引先の並び順（ここにない取引先は後ろに名前の順）
