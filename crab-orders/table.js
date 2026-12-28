@@ -77,7 +77,7 @@ function priceCell(c,attr){if(c.v==null)return cell('',attr);return cell(yen(c.v
 
 function renderWake(dates){
  const ps=VENDORS;
- let h='<thead><tr><th rowspan="2" class="dcol">日付</th>'+ps.map(([,s])=>`<th colspan="4" class="vh">${s}</th>`).join('')+'<th colspan="3" class="vh all">4社合計</th></tr><tr>'+ps.map(()=>'<th>発注<br>件数</th><th>箱数</th><th>出荷<br>件数</th><th class="pc">価格</th>').join('')+'<th>発注</th><th>箱数</th><th>出荷</th></tr></thead><tbody>';
+ let h='<thead><tr><th rowspan="2" class="dcol">日付</th>'+ps.map(([,s])=>`<th colspan="4" class="vh">${s}</th>`).join('')+'<th colspan="3" class="vh all">4社合計</th></tr><tr>'+ps.map(()=>'<th>発注<br>件数</th><th>箱数</th><th>出荷<br>件数</th><th class="pc">価格<br><small>（税別）</small></th>').join('')+'<th>発注</th><th>箱数</th><th>出荷</th></tr></thead><tbody>';
  const col={};
  for(const s of dates){let tr='';let to=0,tb=0,ts=0;
   for(const [p] of ps){const o=count(s,p,'order'),b=boxes(s,p),sh=count(s,p,'ship'),pr=withCarry('auction',p,s);
@@ -88,15 +88,15 @@ function renderWake(dates){
  const all={o:0,b:0,s:0};ps.forEach(([p])=>{const c=col[p]||{o:0,b:0,s:0};all.o+=c.o;all.b+=c.b;all.s+=c.s});
  const st=p=>stats((col[p]||{pr:[]}).pr);
  h+='</tbody><tfoot><tr class="total"><th scope="row" class="dcol">合計</th>'+ps.map(([p])=>{const c=col[p]||{o:0,b:0,s:0};return `<td>${nz(c.o)}</td><td>${nz(c.b)}</td><td>${nz(c.s)}</td><td class="pc"></td>`}).join('')+`<td class="sum">${nz(all.o)}</td><td class="sum">${nz(all.b)}</td><td class="sum">${nz(all.s)}</td></tr>`;
- for(const [lab,key] of [['平均価格','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+ps.map(([p])=>`<td colspan="3"></td><td class="pc">${st(p)[key]==null?'':yen(st(p)[key])}</td>`).join('')+'<td colspan="3"></td></tr>';
+ for(const [lab,key] of [['平均価格<br><small>（税別）</small>','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+ps.map(([p])=>`<td colspan="3"></td><td class="pc">${st(p)[key]==null?'':yen(st(p)[key])}</td>`).join('')+'<td colspan="3"></td></tr>';
  h+='</tfoot>';
  const box=n=>n?`（${num(n)}箱）`:'';
- $('summary').innerHTML=ps.map(([p,s])=>{const c=col[p]||{o:0,b:0,s:0},a=st(p).avg;return card(s,line('発注',c.o,'件',box(c.b))+(!c.o&&c.b?`<span>箱数 <b>${num(c.b)}</b>箱</span>`:'')+line('出荷',c.s,'件')+(a?`<span>平均価格 <b>${yen(a)}</b></span>`:''))}).join('')+card('4社合計',line('発注',all.o,'件',box(all.b))+(!all.o&&all.b?`<span>箱数 <b>${num(all.b)}</b>箱</span>`:'')+line('出荷',all.s,'件'),' all');
+ $('summary').innerHTML=ps.map(([p,s])=>{const c=col[p]||{o:0,b:0,s:0},a=st(p).avg;return card(s,line('発注',c.o,'件',box(c.b))+(!c.o&&c.b?`<span>箱数 <b>${num(c.b)}</b>箱</span>`:'')+line('出荷',c.s,'件')+(a?`<span>平均価格（税別） <b>${yen(a)}</b></span>`:''))}).join('')+card('4社合計',line('発注',all.o,'件',box(all.b))+(!all.o&&all.b?`<span>箱数 <b>${num(all.b)}</b>箱</span>`:'')+line('出荷',all.s,'件'),' all');
  $('hint').textContent='価格は「せり情報」に入れた価格です（「6～7000」のような幅は真ん中で計算）。入っていない日は、前の日の価格を薄い字で引き継いでいます。';
  return h;
 }
 function renderKoukyu(dates){
- let h='<thead><tr><th rowspan="2" class="dcol">日付</th>'+KOUKYU.map(([,l])=>`<th colspan="2" class="vh">${l}</th>`).join('')+'<th rowspan="2" class="vh all">出荷<br>合計</th><th rowspan="2" class="vh all">発注件数<br><small>（記録）</small></th></tr><tr>'+KOUKYU.map(()=>'<th>出荷数</th><th class="pc">単価</th>').join('')+'</tr></thead><tbody>';
+ let h='<thead><tr><th rowspan="2" class="dcol">日付</th>'+KOUKYU.map(([,l])=>`<th colspan="2" class="vh">${l}</th>`).join('')+'<th rowspan="2" class="vh all">出荷<br>合計</th><th rowspan="2" class="vh all">発注件数<br><small>（記録）</small></th></tr><tr>'+KOUKYU.map(()=>'<th>出荷数</th><th class="pc">単価<br><small>（税別）</small></th>').join('')+'</tr></thead><tbody>';
  const col={};let ord=0,tot=0;
  for(const s of dates){let tr='',t=0;
   for(const [k] of KOUKYU){const q=kqty(s,k),pr=withCarry('kprice',k,s);(col[k]=col[k]||{q:0,pr:[]});col[k].q+=q||0;col[k].pr.push(pr.v);t+=q||0;
@@ -105,9 +105,9 @@ function renderKoukyu(dates){
   tr+=cell(t?num(t):'',{cls:'sum'})+cell(ko?num(ko):'',{cls:'sum'});
   h+=`<tr class="${rowCls(s)}">${dateCell(s)}${tr}</tr>`}
  h+='</tbody><tfoot><tr class="total"><th scope="row" class="dcol">合計</th>'+KOUKYU.map(([k])=>`<td>${nz((col[k]||{q:0}).q)}</td><td class="pc"></td>`).join('')+`<td class="sum">${nz(tot)}</td><td class="sum">${nz(ord)}</td></tr>`;
- for(const [lab,key] of [['平均単価','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+KOUKYU.map(([k])=>`<td></td><td class="pc">${(v=>v==null?'':yen(v))(stats((col[k]||{pr:[]}).pr)[key])}</td>`).join('')+'<td colspan="2"></td></tr>';
+ for(const [lab,key] of [['平均単価<br><small>（税別）</small>','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+KOUKYU.map(([k])=>`<td></td><td class="pc">${(v=>v==null?'':yen(v))(stats((col[k]||{pr:[]}).pr)[key])}</td>`).join('')+'<td colspan="2"></td></tr>';
  h+='</tfoot>';
- $('summary').innerHTML=KOUKYU.map(([k,l])=>{const a=stats((col[k]||{pr:[]}).pr).avg;return card(l,line('出荷',(col[k]||{q:0}).q,'セット')+(a?`<span>平均単価 <b>${yen(a)}</b></span>`:''))}).join('')+card('高級セコ合計',line('出荷',tot,'セット')+line('発注の記録',ord,'件'),' all');
+ $('summary').innerHTML=KOUKYU.map(([k,l])=>{const a=stats((col[k]||{pr:[]}).pr).avg;return card(l,line('出荷',(col[k]||{q:0}).q,'セット')+(a?`<span>平均単価（税別） <b>${yen(a)}</b></span>`:''))}).join('')+card('高級セコ合計',line('出荷',tot,'セット')+line('発注の記録',ord,'件'),' all');
  $('hint').textContent='出荷数と単価はマスを押すと、その場で入力できます（Enterで保存して下へ、Tabで右へ、Escでやめる）。単価が入っていない日は、前の日の単価を薄い字で引き継いでいます。「発注件数（記録）」は、発注の記録でメモに「高級セコ」とあるものです。';
  return h;
 }
@@ -225,15 +225,15 @@ async function exportExcel(){
    const dates=monthDates(year,m),n=dates.length,r0=5,rEnd=r0+n-1;
    // 訳セコ
    {const ws=wb.addWorksheet(`訳セコ ${m}月`,{views:[{state:'frozen',xSplit:2,ySplit:4}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});const cols=2+VENDORS.length*4+3;
-    title(ws,`${year}年${m}月　訳セコ（1kg）日ごとの発注・出荷件数と価格`,cols);ws.getCell(2,1).value='価格は「せり情報」から。入っていない日は前の日の価格を引き継ぎ。平均・最小・最大は出荷した日の価格だけで計算（出荷がない日の価格は灰色の字の参照値）。';ws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
+    title(ws,`${year}年${m}月　訳セコ（1kg）日ごとの発注・出荷件数と価格`,cols);ws.getCell(2,1).value='金額はすべて税別。価格は「せり情報」から。入っていない日は前の日の価格を引き継ぎ。平均・最小・最大は出荷した日の価格だけで計算（出荷がない日の価格は灰色の字の参照値）。';ws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
     head(ws,3,1,'日付',2);head(ws,4,1,'',2,SUB);
-    VENDORS.forEach(([p,s],i)=>{const c=3+i*4;head(ws,3,c,s,4);['発注件数','箱数','出荷件数','価格'].forEach((h,j)=>head(ws,4,c+j,h,1,SUB))});
+    VENDORS.forEach(([p,s],i)=>{const c=3+i*4;head(ws,3,c,s,4);['発注件数','箱数','出荷件数','価格\n（税別）'].forEach((h,j)=>head(ws,4,c+j,h,1,SUB))});
     const ac=3+VENDORS.length*4;head(ws,3,ac,'4社合計',3);['発注件数','箱数','出荷件数'].forEach((h,j)=>head(ws,4,ac+j,h,1,SUB));
-    dayRows(ws,r0,dates,cols);
+    dayRows(ws,r0,dates,cols);ws.getRow(4).height=30;
     dates.forEach((s,i)=>{const r=r0+i;VENDORS.forEach(([p],vi)=>{const c=3+vi*4;const o=count(s,p,'order')||null,b=boxes(s,p)||null,sh=count(s,p,'ship')||null,pr=withCarry('auction',p,s);
       [[o,N],[b,N],[sh,N],[pr.v,Y]].forEach(([v,f],j)=>{const cell=ws.getCell(r,c+j);cell.value=v;fmtCell(cell,{fmt:f,align:'right',color:j===3&&v!=null&&(!pr.own||!sh)?'FF9AA3AB':undefined});const w=wd(s);if(w===0)cell.fill=SUN;else if(w===6)cell.fill=SAT})});
      [0,1,2].forEach(j=>{const cell=ws.getCell(r,ac+j);const refs=VENDORS.map((_,vi)=>colL(3+vi*4+j)+r);cell.value={formula:'SUM('+refs.join(',')+')',result:VENDORS.reduce((a,[p])=>a+(j===0?count(s,p,'order'):j===1?(boxes(s,p)||0):count(s,p,'ship')),0)};fmtCell(cell,{fmt:N,align:'right',fill:TOT})})});
-    const labels=[['合計',rEnd+1],['平均価格',rEnd+2],['最小',rEnd+3],['最大',rEnd+4]];labels.forEach(([l,r])=>{ws.mergeCells(r,1,r,2);const c=ws.getCell(r,1);c.value=l;fmtCell(c,{bold:true,fill:TOT});fmtCell(ws.getCell(r,2),{fill:TOT})});
+    const labels=[['合計',rEnd+1],['平均価格（税別）',rEnd+2],['最小',rEnd+3],['最大',rEnd+4]];labels.forEach(([l,r])=>{ws.mergeCells(r,1,r,2);const c=ws.getCell(r,1);c.value=l;fmtCell(c,{bold:true,fill:TOT});fmtCell(ws.getCell(r,2),{fill:TOT})});
     summary.wake[m]={};
     VENDORS.forEach(([p],vi)=>{const c=3+vi*4;const sumOf=j=>dates.reduce((a,s)=>a+(j===0?count(s,p,'order'):j===1?(boxes(s,p)||0):count(s,p,'ship')),0);
      [0,1,2].forEach(j=>{const L=colL(c+j),cell=ws.getCell(rEnd+1,c+j);cell.value={formula:`SUM(${L}${r0}:${L}${rEnd})`,result:sumOf(j)};fmtCell(cell,{bold:true,fmt:N,align:'right',fill:TOT})});
@@ -246,11 +246,11 @@ async function exportExcel(){
    }
    // 高級セコ
    {const ws=wb.addWorksheet(`高級セコ ${m}月`,{views:[{state:'frozen',xSplit:2,ySplit:4}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});const cols=2+KOUKYU.length*2+1;
-    title(ws,`${year}年${m}月　浜勝 高級セコ 出荷セット数と単価`,cols);ws.getCell(2,1).value='単価が入っていない日は前の日の単価を引き継ぎ（灰色の字）。';ws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
-    head(ws,3,1,'日付',2);head(ws,4,1,'',2,SUB);KOUKYU.forEach(([k,l],i)=>{const c=3+i*2;head(ws,3,c,'高級セコ'+l,2);head(ws,4,c,'出荷数',1,SUB);head(ws,4,c+1,'単価',1,SUB)});const tc=3+KOUKYU.length*2;head(ws,3,tc,'出荷合計',1);head(ws,4,tc,'',1,SUB);
-    dayRows(ws,r0,dates,cols);
+    title(ws,`${year}年${m}月　浜勝 高級セコ 出荷セット数と単価`,cols);ws.getCell(2,1).value='金額はすべて税別。単価が入っていない日は前の日の単価を引き継ぎ。平均・最小・最大は出荷数が入っている日の単価だけで計算（出荷がない日の単価は灰色の字の参照値）。';ws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
+    head(ws,3,1,'日付',2);head(ws,4,1,'',2,SUB);KOUKYU.forEach(([k,l],i)=>{const c=3+i*2;head(ws,3,c,'高級セコ'+l,2);head(ws,4,c,'出荷数',1,SUB);head(ws,4,c+1,'単価\n（税別）',1,SUB)});const tc=3+KOUKYU.length*2;head(ws,3,tc,'出荷合計',1);head(ws,4,tc,'',1,SUB);
+    dayRows(ws,r0,dates,cols);ws.getRow(4).height=30;
     dates.forEach((s,i)=>{const r=r0+i;let t=0;KOUKYU.forEach(([k],ki)=>{const c=3+ki*2,q=kqty(s,k),pr=withCarry('kprice',k,s);t+=q||0;const a=ws.getCell(r,c);a.value=q||null;fmtCell(a,{fmt:N,align:'right'});const b=ws.getCell(r,c+1);b.value=pr.v;fmtCell(b,{fmt:Y,align:'right',color:pr.v!=null&&(!pr.own||!q)?'FF9AA3AB':undefined});const w=wd(s);for(const x of [a,b]){if(w===0)x.fill=SUN;else if(w===6)x.fill=SAT}});const cell=ws.getCell(r,tc);cell.value={formula:'SUM('+KOUKYU.map((_,ki)=>colL(3+ki*2)+r).join(',')+')',result:t};fmtCell(cell,{fmt:N,align:'right',fill:TOT})});
-    [['合計',rEnd+1],['平均単価',rEnd+2],['最小',rEnd+3],['最大',rEnd+4]].forEach(([l,r])=>{ws.mergeCells(r,1,r,2);const c=ws.getCell(r,1);c.value=l;fmtCell(c,{bold:true,fill:TOT});fmtCell(ws.getCell(r,2),{fill:TOT})});
+    [['合計',rEnd+1],['平均単価（税別）',rEnd+2],['最小',rEnd+3],['最大',rEnd+4]].forEach(([l,r])=>{ws.mergeCells(r,1,r,2);const c=ws.getCell(r,1);c.value=l;fmtCell(c,{bold:true,fill:TOT});fmtCell(ws.getCell(r,2),{fill:TOT})});
     summary.koukyu[m]={};
     KOUKYU.forEach(([k],ki)=>{const c=3+ki*2,Lq=colL(c),Lp=colL(c+1),qs=dates.reduce((a,s)=>a+(kqty(s,k)||0),0),st=stats(dates.filter(s=>(kqty(s,k)||0)>0).map(s=>withCarry('kprice',k,s).v));
      const a=ws.getCell(rEnd+1,c);a.value={formula:`SUM(${Lq}${r0}:${Lq}${rEnd})`,result:qs};fmtCell(a,{bold:true,fmt:N,align:'right',fill:TOT});fmtCell(ws.getCell(rEnd+1,c+1),{fill:TOT});
@@ -265,22 +265,22 @@ async function exportExcel(){
   // 先頭に移動
   // シートの並び：まとめ → 訳セコ（月順）→ 高級セコ（月順）
   {const rank=w=>w===sws?0:w.name.startsWith('訳セコ')?1:2;const sorted=[...wb.worksheets].sort((a,b)=>rank(a)-rank(b)||a.id-b.id);sorted.forEach((w,i)=>{w.orderNo=i})}
-  title(sws,`${year}年　カニ 数量表（月ごとの合計件数・平均価格）`,8);sws.getCell(2,1).value='出力日時：'+new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date())+'　／　各月のシートの数字を引用しています。月のシートを直すと、ここも変わります。';sws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
+  title(sws,`${year}年　カニ 数量表（月ごとの合計件数・平均価格・税別）`,8);sws.getCell(2,1).value='出力日時：'+new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date())+'　／　各月のシートの数字を引用しています。月のシートを直すと、ここも変わります。';sws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
   let r=4;const ref=(sheet,addr,result)=>({formula:`IF('${sheet}'!${addr}="","",'${sheet}'!${addr})`,result:result??''});
   // 訳セコ
   sws.getCell(r,1).value='訳セコ（1kg）';sws.getCell(r,1).font={bold:true,size:12,color:{argb:'FF1F4A68'}};r++;
-  for(const m of months){head(sws,r,1,`${m}月`,1);['発注件数','箱数','出荷件数','平均価格','最小','最大'].forEach((h,j)=>head(sws,r,2+j,h,1));r++;
+  for(const m of months){head(sws,r,1,`${m}月`,1);['発注件数','箱数','出荷件数','平均価格（税別）','最小（税別）','最大（税別）'].forEach((h,j)=>head(sws,r,2+j,h,1));r++;
    VENDORS.forEach(([p,s])=>{const o=summary.wake[m][p];const a=sws.getCell(r,1);a.value=s;fmtCell(a,{bold:true});[['o',N],['b',N],['s',N],['avg',Y],['min',Y],['max',Y]].forEach(([k,f],j)=>{const c=sws.getCell(r,2+j);const res=['o','b','s'].includes(k)?o.vals[k]:o.vals[k]==null?null:Math.round(o.vals[k]*100)/100;c.value=ref(o.sheet,o[k],res);fmtCell(c,{fmt:f,align:'right'})});r++});
    const a=sws.getCell(r,1);a.value='4社合計';fmtCell(a,{bold:true,fill:TOT});['o','b','s'].forEach((k,j)=>{const L=colL(2+j),c=sws.getCell(r,2+j);c.value={formula:`SUM(${L}${r-VENDORS.length}:${L}${r-1})`,result:VENDORS.reduce((x,[p])=>x+summary.wake[m][p].vals[k],0)};fmtCell(c,{bold:true,fmt:N,align:'right',fill:TOT})});for(let j=3;j<6;j++)fmtCell(sws.getCell(r,2+j),{fill:TOT});r+=2}
-  if(months.length>1){head(sws,r,1,'シーズン合計',1);['発注件数','箱数','出荷件数','平均価格'].forEach((h,j)=>head(sws,r,2+j,h,1));r++;
+  if(months.length>1){head(sws,r,1,'シーズン合計',1);['発注件数','箱数','出荷件数','平均価格（税別）'].forEach((h,j)=>head(sws,r,2+j,h,1));r++;
    VENDORS.forEach(([p,s])=>{const a=sws.getCell(r,1);a.value=s;fmtCell(a,{bold:true});['o','b','s'].forEach((k,j)=>{const c=sws.getCell(r,2+j);c.value={formula:months.map(m=>`'${summary.wake[m][p].sheet}'!${summary.wake[m][p][k]}`).join('+'),result:months.reduce((x,m)=>x+summary.wake[m][p].vals[k],0)};fmtCell(c,{fmt:N,align:'right'})});
     const all=[];months.forEach(m=>monthDates(year,m).forEach(s=>{if(count(s,p,'ship')>0)all.push(withCarry('auction',p,s).v)}));const st=stats(all);const c=sws.getCell(r,5);const W=m=>summary.wake[m][p],q=m=>`'${W(m).sheet}'!`;c.value=st.n?{formula:`IFERROR((${months.map(m=>`SUMIFS(${q(m)}${W(m).range},${q(m)}${W(m).srange},">0")`).join('+')})/(${months.map(m=>`COUNTIFS(${q(m)}${W(m).srange},">0",${q(m)}${W(m).range},"<>")`).join('+')}),"")`,result:Math.round(st.avg*100)/100}:null;fmtCell(c,{fmt:Y,align:'right'});r++});r++}
   // 高級セコ
   sws.getCell(r,1).value='高級セコ（浜勝）';sws.getCell(r,1).font={bold:true,size:12,color:{argb:'FF1F4A68'}};r++;
-  head(sws,r,1,'月',1);KOUKYU.forEach(([,l],i)=>{head(sws,r,2+i*2,l,2)});r++;head(sws,r,1,'',1,SUB);KOUKYU.forEach((_,i)=>{head(sws,r,2+i*2,'出荷数',1,SUB);head(sws,r,3+i*2,'平均単価',1,SUB)});r++;
+  head(sws,r,1,'月',1);KOUKYU.forEach(([,l],i)=>{head(sws,r,2+i*2,l,2)});r++;head(sws,r,1,'',1,SUB);KOUKYU.forEach((_,i)=>{head(sws,r,2+i*2,'出荷数',1,SUB);head(sws,r,3+i*2,'平均単価（税別）',1,SUB)});r++;
   for(const m of months){const a=sws.getCell(r,1);a.value=`${m}月`;fmtCell(a,{bold:true});KOUKYU.forEach(([k],i)=>{const o=summary.koukyu[m][k];const c1=sws.getCell(r,2+i*2);c1.value=ref(o.sheet,o.q,o.vals.q);fmtCell(c1,{fmt:N,align:'right'});const c2=sws.getCell(r,3+i*2);c2.value=ref(o.sheet,o.avg,o.vals.avg==null?null:Math.round(o.vals.avg*100)/100);fmtCell(c2,{fmt:Y,align:'right'})});r++}
   r++;
-  sws.getColumn(1).width=16;for(let c=2;c<=Math.max(8,1+months.length*2,9);c++)sws.getColumn(c).width=11;
+  sws.getColumn(1).width=16;for(let c=2;c<=Math.max(8,1+months.length*2,9);c++)sws.getColumn(c).width=18;
   const buf=await wb.xlsx.writeBuffer(),blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download=`カニ_発注出荷件数と価格_${year}年.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
   $('status').textContent='Excelをダウンロードしました';
