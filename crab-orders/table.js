@@ -225,22 +225,22 @@ async function exportExcel(){
    const dates=monthDates(year,m),n=dates.length,r0=5,rEnd=r0+n-1;
    // 訳セコ
    {const ws=wb.addWorksheet(`訳セコ ${m}月`,{views:[{state:'frozen',xSplit:2,ySplit:4}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});const cols=2+VENDORS.length*4+3;
-    title(ws,`${year}年${m}月　訳セコ（1kg）日ごとの発注・出荷件数と価格`,cols);ws.getCell(2,1).value='価格は「せり情報」から。入っていない日は前の日の価格を引き継ぎ（灰色の字）。';ws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
+    title(ws,`${year}年${m}月　訳セコ（1kg）日ごとの発注・出荷件数と価格`,cols);ws.getCell(2,1).value='価格は「せり情報」から。入っていない日は前の日の価格を引き継ぎ。平均・最小・最大は出荷した日の価格だけで計算（出荷がない日の価格は灰色の字の参照値）。';ws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
     head(ws,3,1,'日付',2);head(ws,4,1,'',2,SUB);
     VENDORS.forEach(([p,s],i)=>{const c=3+i*4;head(ws,3,c,s,4);['発注件数','箱数','出荷件数','価格'].forEach((h,j)=>head(ws,4,c+j,h,1,SUB))});
     const ac=3+VENDORS.length*4;head(ws,3,ac,'4社合計',3);['発注件数','箱数','出荷件数'].forEach((h,j)=>head(ws,4,ac+j,h,1,SUB));
     dayRows(ws,r0,dates,cols);
     dates.forEach((s,i)=>{const r=r0+i;VENDORS.forEach(([p],vi)=>{const c=3+vi*4;const o=count(s,p,'order')||null,b=boxes(s,p)||null,sh=count(s,p,'ship')||null,pr=withCarry('auction',p,s);
-      [[o,N],[b,N],[sh,N],[pr.v,Y]].forEach(([v,f],j)=>{const cell=ws.getCell(r,c+j);cell.value=v;fmtCell(cell,{fmt:f,align:'right',color:j===3&&!pr.own&&v!=null?'FF9AA3AB':undefined});const w=wd(s);if(w===0)cell.fill=SUN;else if(w===6)cell.fill=SAT})});
+      [[o,N],[b,N],[sh,N],[pr.v,Y]].forEach(([v,f],j)=>{const cell=ws.getCell(r,c+j);cell.value=v;fmtCell(cell,{fmt:f,align:'right',color:j===3&&v!=null&&(!pr.own||!sh)?'FF9AA3AB':undefined});const w=wd(s);if(w===0)cell.fill=SUN;else if(w===6)cell.fill=SAT})});
      [0,1,2].forEach(j=>{const cell=ws.getCell(r,ac+j);const refs=VENDORS.map((_,vi)=>colL(3+vi*4+j)+r);cell.value={formula:'SUM('+refs.join(',')+')',result:VENDORS.reduce((a,[p])=>a+(j===0?count(s,p,'order'):j===1?(boxes(s,p)||0):count(s,p,'ship')),0)};fmtCell(cell,{fmt:N,align:'right',fill:TOT})})});
     const labels=[['合計',rEnd+1],['平均価格',rEnd+2],['最小',rEnd+3],['最大',rEnd+4]];labels.forEach(([l,r])=>{ws.mergeCells(r,1,r,2);const c=ws.getCell(r,1);c.value=l;fmtCell(c,{bold:true,fill:TOT});fmtCell(ws.getCell(r,2),{fill:TOT})});
     summary.wake[m]={};
     VENDORS.forEach(([p],vi)=>{const c=3+vi*4;const sumOf=j=>dates.reduce((a,s)=>a+(j===0?count(s,p,'order'):j===1?(boxes(s,p)||0):count(s,p,'ship')),0);
      [0,1,2].forEach(j=>{const L=colL(c+j),cell=ws.getCell(rEnd+1,c+j);cell.value={formula:`SUM(${L}${r0}:${L}${rEnd})`,result:sumOf(j)};fmtCell(cell,{bold:true,fmt:N,align:'right',fill:TOT})});
-     const L=colL(c+3),st=stats(dates.map(s=>withCarry('auction',p,s).v));
-     [['AVERAGE','avg',rEnd+2],['MIN','min',rEnd+3],['MAX','max',rEnd+4]].forEach(([f,k,r])=>{const cell=ws.getCell(r,c+3);cell.value=st.n?{formula:`IFERROR(${f}(${L}${r0}:${L}${rEnd}),"")`,result:Math.round(st[k]*100)/100}:null;fmtCell(cell,{bold:true,fmt:Y,align:'right',fill:TOT})});
+     const L=colL(c+3),Ls=colL(c+2),st=stats(dates.filter(s=>count(s,p,'ship')>0).map(s=>withCarry('auction',p,s).v));
+     [['AVERAGEIFS','avg',rEnd+2],['_xlfn.MINIFS','min',rEnd+3],['_xlfn.MAXIFS','max',rEnd+4]].forEach(([f,k,r])=>{const cell=ws.getCell(r,c+3);cell.value=st.n?{formula:`IFERROR(${f}(${L}${r0}:${L}${rEnd},${Ls}${r0}:${Ls}${rEnd},">0"),"")`,result:Math.round(st[k]*100)/100}:null;fmtCell(cell,{bold:true,fmt:Y,align:'right',fill:TOT})});
      for(const r of [rEnd+2,rEnd+3,rEnd+4])for(let j=0;j<3;j++)fmtCell(ws.getCell(r,c+j),{fill:TOT});
-     summary.wake[m][p]={sheet:ws.name,o:`${colL(c)}${rEnd+1}`,b:`${colL(c+1)}${rEnd+1}`,s:`${colL(c+2)}${rEnd+1}`,avg:`${L}${rEnd+2}`,min:`${L}${rEnd+3}`,max:`${L}${rEnd+4}`,range:`${L}${r0}:${L}${rEnd}`,vals:{o:sumOf(0),b:sumOf(1),s:sumOf(2),...st}}});
+     summary.wake[m][p]={sheet:ws.name,o:`${colL(c)}${rEnd+1}`,b:`${colL(c+1)}${rEnd+1}`,s:`${colL(c+2)}${rEnd+1}`,avg:`${L}${rEnd+2}`,min:`${L}${rEnd+3}`,max:`${L}${rEnd+4}`,range:`${L}${r0}:${L}${rEnd}`,srange:`${Ls}${r0}:${Ls}${rEnd}`,vals:{o:sumOf(0),b:sumOf(1),s:sumOf(2),...st}}});
     [0,1,2].forEach(j=>{const L=colL(ac+j),cell=ws.getCell(rEnd+1,ac+j);cell.value={formula:`SUM(${L}${r0}:${L}${rEnd})`,result:VENDORS.reduce((a,[p])=>a+summary.wake[m][p].vals['obs'[j]],0)};fmtCell(cell,{bold:true,fmt:N,align:'right',fill:TOT});for(const r of [rEnd+2,rEnd+3,rEnd+4])fmtCell(ws.getCell(r,ac+j),{fill:TOT})});
     ws.getColumn(1).width=7;ws.getColumn(2).width=4;for(let c=3;c<=cols;c++)ws.getColumn(c).width=(c-3)%4===3&&c<ac?9:7.5;
    }
@@ -249,12 +249,12 @@ async function exportExcel(){
     title(ws,`${year}年${m}月　浜勝 高級セコ 出荷セット数と単価`,cols);ws.getCell(2,1).value='単価が入っていない日は前の日の単価を引き継ぎ（灰色の字）。';ws.getCell(2,1).font={size:10,color:{argb:'FF5F6F7D'}};
     head(ws,3,1,'日付',2);head(ws,4,1,'',2,SUB);KOUKYU.forEach(([k,l],i)=>{const c=3+i*2;head(ws,3,c,'高級セコ'+l,2);head(ws,4,c,'出荷数',1,SUB);head(ws,4,c+1,'単価',1,SUB)});const tc=3+KOUKYU.length*2;head(ws,3,tc,'出荷合計',1);head(ws,4,tc,'',1,SUB);
     dayRows(ws,r0,dates,cols);
-    dates.forEach((s,i)=>{const r=r0+i;let t=0;KOUKYU.forEach(([k],ki)=>{const c=3+ki*2,q=kqty(s,k),pr=withCarry('kprice',k,s);t+=q||0;const a=ws.getCell(r,c);a.value=q||null;fmtCell(a,{fmt:N,align:'right'});const b=ws.getCell(r,c+1);b.value=pr.v;fmtCell(b,{fmt:Y,align:'right',color:!pr.own&&pr.v!=null?'FF9AA3AB':undefined});const w=wd(s);for(const x of [a,b]){if(w===0)x.fill=SUN;else if(w===6)x.fill=SAT}});const cell=ws.getCell(r,tc);cell.value={formula:'SUM('+KOUKYU.map((_,ki)=>colL(3+ki*2)+r).join(',')+')',result:t};fmtCell(cell,{fmt:N,align:'right',fill:TOT})});
+    dates.forEach((s,i)=>{const r=r0+i;let t=0;KOUKYU.forEach(([k],ki)=>{const c=3+ki*2,q=kqty(s,k),pr=withCarry('kprice',k,s);t+=q||0;const a=ws.getCell(r,c);a.value=q||null;fmtCell(a,{fmt:N,align:'right'});const b=ws.getCell(r,c+1);b.value=pr.v;fmtCell(b,{fmt:Y,align:'right',color:pr.v!=null&&(!pr.own||!q)?'FF9AA3AB':undefined});const w=wd(s);for(const x of [a,b]){if(w===0)x.fill=SUN;else if(w===6)x.fill=SAT}});const cell=ws.getCell(r,tc);cell.value={formula:'SUM('+KOUKYU.map((_,ki)=>colL(3+ki*2)+r).join(',')+')',result:t};fmtCell(cell,{fmt:N,align:'right',fill:TOT})});
     [['合計',rEnd+1],['平均単価',rEnd+2],['最小',rEnd+3],['最大',rEnd+4]].forEach(([l,r])=>{ws.mergeCells(r,1,r,2);const c=ws.getCell(r,1);c.value=l;fmtCell(c,{bold:true,fill:TOT});fmtCell(ws.getCell(r,2),{fill:TOT})});
     summary.koukyu[m]={};
-    KOUKYU.forEach(([k],ki)=>{const c=3+ki*2,Lq=colL(c),Lp=colL(c+1),qs=dates.reduce((a,s)=>a+(kqty(s,k)||0),0),st=stats(dates.map(s=>withCarry('kprice',k,s).v));
+    KOUKYU.forEach(([k],ki)=>{const c=3+ki*2,Lq=colL(c),Lp=colL(c+1),qs=dates.reduce((a,s)=>a+(kqty(s,k)||0),0),st=stats(dates.filter(s=>(kqty(s,k)||0)>0).map(s=>withCarry('kprice',k,s).v));
      const a=ws.getCell(rEnd+1,c);a.value={formula:`SUM(${Lq}${r0}:${Lq}${rEnd})`,result:qs};fmtCell(a,{bold:true,fmt:N,align:'right',fill:TOT});fmtCell(ws.getCell(rEnd+1,c+1),{fill:TOT});
-     [['AVERAGE','avg',rEnd+2],['MIN','min',rEnd+3],['MAX','max',rEnd+4]].forEach(([f,key,r])=>{const cell=ws.getCell(r,c+1);cell.value=st.n?{formula:`IFERROR(${f}(${Lp}${r0}:${Lp}${rEnd}),"")`,result:Math.round(st[key]*100)/100}:null;fmtCell(cell,{bold:true,fmt:Y,align:'right',fill:TOT});fmtCell(ws.getCell(r,c),{fill:TOT})});
+     [['AVERAGEIFS','avg',rEnd+2],['_xlfn.MINIFS','min',rEnd+3],['_xlfn.MAXIFS','max',rEnd+4]].forEach(([f,key,r])=>{const cell=ws.getCell(r,c+1);cell.value=st.n?{formula:`IFERROR(${f}(${Lp}${r0}:${Lp}${rEnd},${Lq}${r0}:${Lq}${rEnd},">0"),"")`,result:Math.round(st[key]*100)/100}:null;fmtCell(cell,{bold:true,fmt:Y,align:'right',fill:TOT});fmtCell(ws.getCell(r,c),{fill:TOT})});
      summary.koukyu[m][k]={sheet:ws.name,q:`${Lq}${rEnd+1}`,avg:`${Lp}${rEnd+2}`,vals:{q:qs,...st}}});
     const tcell=ws.getCell(rEnd+1,tc);tcell.value={formula:`SUM(${colL(tc)}${r0}:${colL(tc)}${rEnd})`,result:KOUKYU.reduce((a,[k])=>a+summary.koukyu[m][k].vals.q,0)};fmtCell(tcell,{bold:true,fmt:N,align:'right',fill:TOT});for(const r of [rEnd+2,rEnd+3,rEnd+4])fmtCell(ws.getCell(r,tc),{fill:TOT});
     ws.getColumn(1).width=7;ws.getColumn(2).width=4;for(let c=3;c<=cols;c++)ws.getColumn(c).width=10;
@@ -274,7 +274,7 @@ async function exportExcel(){
    const a=sws.getCell(r,1);a.value='4社合計';fmtCell(a,{bold:true,fill:TOT});['o','b','s'].forEach((k,j)=>{const L=colL(2+j),c=sws.getCell(r,2+j);c.value={formula:`SUM(${L}${r-VENDORS.length}:${L}${r-1})`,result:VENDORS.reduce((x,[p])=>x+summary.wake[m][p].vals[k],0)};fmtCell(c,{bold:true,fmt:N,align:'right',fill:TOT})});for(let j=3;j<6;j++)fmtCell(sws.getCell(r,2+j),{fill:TOT});r+=2}
   if(months.length>1){head(sws,r,1,'シーズン合計',1);['発注件数','箱数','出荷件数','平均価格'].forEach((h,j)=>head(sws,r,2+j,h,1));r++;
    VENDORS.forEach(([p,s])=>{const a=sws.getCell(r,1);a.value=s;fmtCell(a,{bold:true});['o','b','s'].forEach((k,j)=>{const c=sws.getCell(r,2+j);c.value={formula:months.map(m=>`'${summary.wake[m][p].sheet}'!${summary.wake[m][p][k]}`).join('+'),result:months.reduce((x,m)=>x+summary.wake[m][p].vals[k],0)};fmtCell(c,{fmt:N,align:'right'})});
-    const all=[];months.forEach(m=>monthDates(year,m).forEach(s=>all.push(withCarry('auction',p,s).v)));const st=stats(all);const c=sws.getCell(r,5);c.value=st.n?{formula:`IFERROR(AVERAGE(${months.map(m=>`'${summary.wake[m][p].sheet}'!${summary.wake[m][p].range}`).join(',')}),"")`,result:Math.round(st.avg*100)/100}:null;fmtCell(c,{fmt:Y,align:'right'});r++});r++}
+    const all=[];months.forEach(m=>monthDates(year,m).forEach(s=>{if(count(s,p,'ship')>0)all.push(withCarry('auction',p,s).v)}));const st=stats(all);const c=sws.getCell(r,5);const W=m=>summary.wake[m][p],q=m=>`'${W(m).sheet}'!`;c.value=st.n?{formula:`IFERROR((${months.map(m=>`SUMIFS(${q(m)}${W(m).range},${q(m)}${W(m).srange},">0")`).join('+')})/(${months.map(m=>`COUNTIFS(${q(m)}${W(m).srange},">0",${q(m)}${W(m).range},"<>")`).join('+')}),"")`,result:Math.round(st.avg*100)/100}:null;fmtCell(c,{fmt:Y,align:'right'});r++});r++}
   // 高級セコ
   sws.getCell(r,1).value='高級セコ（浜勝）';sws.getCell(r,1).font={bold:true,size:12,color:{argb:'FF1F4A68'}};r++;
   head(sws,r,1,'月',1);KOUKYU.forEach(([,l],i)=>{head(sws,r,2+i*2,l,2)});r++;head(sws,r,1,'',1,SUB);KOUKYU.forEach((_,i)=>{head(sws,r,2+i*2,'出荷数',1,SUB);head(sws,r,3+i*2,'平均単価',1,SUB)});r++;
