@@ -77,3 +77,5 @@ body{margin:0;background:#fffaf7;color:#2c2c2b;font:14px/1.5 -apple-system,Blink
 .editTip b{font-weight:700}
 .editTip span{padding:1px 6px;border-radius:5px;background:#fff;color:#126fbd;font-weight:700}
 .ctCard .none{color:#9aa3ab;font-size:13px}
+.ctTable thead th small{display:block;font-size:10px;font-weight:400;opacity:.85;line-height:1.2}
+.ctTable tfoot th small{font-size:10px;font-weight:400}
