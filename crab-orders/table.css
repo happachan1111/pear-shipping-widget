@@ -77,3 +77,7 @@ body{margin:0;background:#fffaf7;color:#2c2c2b;font:14px/1.5 -apple-system,Blink
 .editTip b{font-weight:700}
 .editTip span{padding:1px 6px;border-radius:5px;background:#fff;color:#126fbd;font-weight:700}
 .ctCard .none{color:#9aa3ab;font-size:13px}
+/* 出荷がない日の価格は参照値（平均・最小・最大に入れない） */
+.ctTable td.pc.refPrice{color:#a3acb5!important;font-weight:400}
+.ctTable td.pc:not(.refPrice):not(.up):not(.down){color:#1f2a33;font-weight:700}
+.ctTable td.pc.carried:not(.refPrice){font-style:italic}
