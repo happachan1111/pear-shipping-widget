@@ -73,7 +73,7 @@ function cell(v,{edit,cls='',title='',data=''}={}){return `<td class="${cls}${ed
 function edAttr(o){return ' '+Object.entries(o).map(([k,v])=>`data-${k}="${esc(v)}"`).join(' ')}
 function dateCell(s){const w=wd(s),[,m,d]=s.split('-').map(Number);return `<th scope="row" class="dcol${w===0?' sun':w===6?' sat':''}">${m}/${d}<small>（${WD[w]}）</small></th>`}
 function rowCls(s){const w=wd(s);return (s===todayStr?'today ':'')+(w===0?'sunRow':w===6?'satRow':'')}
-function priceCell(c,attr,traded){if(c.v==null)return cell('',attr);const base=c.own?(attr.title||''):'前の日（'+c.from.slice(5).replace('-','/')+'）の価格を引き継いでいます';return cell(yen(c.v),{...attr,cls:(attr.cls||'')+(c.own?'':' carried')+(traded?'':' refPrice'),title:(base?base+'\n':'')+(traded?'出荷した日の価格です（平均・最小・最大に入ります）':'出荷がない日の価格です（参照値。平均・最小・最大には入りません）')})}
+function priceCell(c,attr){if(c.v==null)return cell('',attr);return cell(yen(c.v),{...attr,cls:(attr.cls||'')+(c.own?'':' carried'),title:c.own?(attr.title||''):'前の日（'+c.from.slice(5).replace('-','/')+'）の価格を引き継いでいます'})}
 
 function renderWake(dates){
  const ps=VENDORS;
@@ -81,8 +81,8 @@ function renderWake(dates){
  const col={};
  for(const s of dates){let tr='';let to=0,tb=0,ts=0;
   for(const [p] of ps){const o=count(s,p,'order'),b=boxes(s,p),sh=count(s,p,'ship'),pr=withCarry('auction',p,s);
-   (col[p]=col[p]||{o:0,b:0,s:0,pr:[]});col[p].o+=o;col[p].b+=b||0;col[p].s+=sh;if(sh>0)col[p].pr.push(pr.v);to+=o;tb+=b||0;ts+=sh;
-   tr+=cell(nz(o),{edit:true,data:edAttr({k:'count',t:'order',p,d:s})})+cell(nz(b),{edit:true,data:edAttr({k:'boxes',p,d:s})})+cell(nz(sh),{edit:true,data:edAttr({k:'count',t:'ship',p,d:s})})+priceCell(pr,{cls:'pc',title:'価格は「せり情報」から自動で入ります'},sh>0)}
+   (col[p]=col[p]||{o:0,b:0,s:0,pr:[]});col[p].o+=o;col[p].b+=b||0;col[p].s+=sh;col[p].pr.push(pr.v);to+=o;tb+=b||0;ts+=sh;
+   tr+=cell(nz(o),{edit:true,data:edAttr({k:'count',t:'order',p,d:s})})+cell(nz(b),{edit:true,data:edAttr({k:'boxes',p,d:s})})+cell(nz(sh),{edit:true,data:edAttr({k:'count',t:'ship',p,d:s})})+priceCell(pr,{cls:'pc',title:'価格は「せり情報」から自動で入ります'})}
   tr+=cell(to?num(to):'',{cls:'sum'})+cell(tb?num(tb):'',{cls:'sum'})+cell(ts?num(ts):'',{cls:'sum'});
   h+=`<tr class="${rowCls(s)}">${dateCell(s)}${tr}</tr>`}
  const all={o:0,b:0,s:0};ps.forEach(([p])=>{const c=col[p]||{o:0,b:0,s:0};all.o+=c.o;all.b+=c.b;all.s+=c.s});
@@ -92,15 +92,15 @@ function renderWake(dates){
  h+='</tfoot>';
  const box=n=>n?`（${num(n)}箱）`:'';
  $('summary').innerHTML=ps.map(([p,s])=>{const c=col[p]||{o:0,b:0,s:0},a=st(p).avg;return card(s,line('発注',c.o,'件',box(c.b))+(!c.o&&c.b?`<span>箱数 <b>${num(c.b)}</b>箱</span>`:'')+line('出荷',c.s,'件')+(a?`<span>平均価格 <b>${yen(a)}</b></span>`:''))}).join('')+card('4社合計',line('発注',all.o,'件',box(all.b))+(!all.o&&all.b?`<span>箱数 <b>${num(all.b)}</b>箱</span>`:'')+line('出荷',all.s,'件'),' all');
- $('hint').textContent='価格は「せり情報」に入れた価格です（「6～7000」のような幅は真ん中で計算）。入っていない日は、前の日の価格を斜めの字で引き継いでいます。平均・最小・最大は出荷した日の価格だけで計算し、出荷がない日の価格は灰色の参照値として表示します。';
+ $('hint').textContent='価格は「せり情報」に入れた価格です（「6～7000」のような幅は真ん中で計算）。入っていない日は、前の日の価格を薄い字で引き継いでいます。';
  return h;
 }
 function renderKoukyu(dates){
  let h='<thead><tr><th rowspan="2" class="dcol">日付</th>'+KOUKYU.map(([,l])=>`<th colspan="2" class="vh">${l}</th>`).join('')+'<th rowspan="2" class="vh all">出荷<br>合計</th><th rowspan="2" class="vh all">発注件数<br><small>（記録）</small></th></tr><tr>'+KOUKYU.map(()=>'<th>出荷数</th><th class="pc">単価</th>').join('')+'</tr></thead><tbody>';
  const col={};let ord=0,tot=0;
  for(const s of dates){let tr='',t=0;
-  for(const [k] of KOUKYU){const q=kqty(s,k),pr=withCarry('kprice',k,s);(col[k]=col[k]||{q:0,pr:[]});col[k].q+=q||0;if(q>0)col[k].pr.push(pr.v);t+=q||0;
-   tr+=cell(nz(q),{edit:true,data:edAttr({k:'kqty',key:k,d:s})})+priceCell(pr,{cls:'pc',edit:true,data:edAttr({k:'kprice',key:k,d:s})},q>0)}
+  for(const [k] of KOUKYU){const q=kqty(s,k),pr=withCarry('kprice',k,s);(col[k]=col[k]||{q:0,pr:[]});col[k].q+=q||0;col[k].pr.push(pr.v);t+=q||0;
+   tr+=cell(nz(q),{edit:true,data:edAttr({k:'kqty',key:k,d:s})})+priceCell(pr,{cls:'pc',edit:true,data:edAttr({k:'kprice',key:k,d:s})})}
   const ko=counts.get(s)?.['浜勝商店']?.koukyuOrder||0;ord+=ko;tot+=t;
   tr+=cell(t?num(t):'',{cls:'sum'})+cell(ko?num(ko):'',{cls:'sum'});
   h+=`<tr class="${rowCls(s)}">${dateCell(s)}${tr}</tr>`}
@@ -108,7 +108,7 @@ function renderKoukyu(dates){
  for(const [lab,key] of [['平均単価','avg'],['最小','min'],['最大','max']])h+=`<tr class="stat"><th scope="row" class="dcol">${lab}</th>`+KOUKYU.map(([k])=>`<td></td><td class="pc">${(v=>v==null?'':yen(v))(stats((col[k]||{pr:[]}).pr)[key])}</td>`).join('')+'<td colspan="2"></td></tr>';
  h+='</tfoot>';
  $('summary').innerHTML=KOUKYU.map(([k,l])=>{const a=stats((col[k]||{pr:[]}).pr).avg;return card(l,line('出荷',(col[k]||{q:0}).q,'セット')+(a?`<span>平均単価 <b>${yen(a)}</b></span>`:''))}).join('')+card('高級セコ合計',line('出荷',tot,'セット')+line('発注の記録',ord,'件'),' all');
- $('hint').textContent='出荷数と単価はマスを押すと、その場で入力できます（Enterで保存して下へ、Tabで右へ、Escでやめる）。単価が入っていない日は、前の日の単価を薄い字で引き継いでいます。「発注件数（記録）」は、発注の記録でメモに「高級セコ」とあるものです。平均・最小・最大は出荷数が入っている日の単価だけで計算します（出荷がない日の単価は灰色の参照値）。';
+ $('hint').textContent='出荷数と単価はマスを押すと、その場で入力できます（Enterで保存して下へ、Tabで右へ、Escでやめる）。単価が入っていない日は、前の日の単価を薄い字で引き継いでいます。「発注件数（記録）」は、発注の記録でメモに「高級セコ」とあるものです。';
  return h;
 }
 function render(){
